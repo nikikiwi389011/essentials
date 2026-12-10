@@ -40,6 +40,8 @@ fun ProgressExpanded(
     progress: Float,
     indeterminate: Boolean,
     accent: Color,
+    hasProgress: Boolean = true,
+    shortText: String? = null,
     actions: List<NotificationActionItem>,
     onAction: (NotificationActionItem) -> Unit,
     onOpen: () -> Unit,
@@ -57,7 +59,10 @@ fun ProgressExpanded(
                     IslandBitmap(icon, spec.cellSize, fallbackRes = R.drawable.rounded_downloading_24, tint = if (iconIsGlyph) accent else null)
                 },
                 end = {
-                    if (!indeterminate) Text("${(progress * 100).toInt()}%", style = IslandTextStyles.body.copy(color = islandTextColor()))
+                    when {
+                        !hasProgress -> shortText?.let { Text(it, style = IslandTextStyles.body.copy(color = islandTextColor())) }
+                        !indeterminate -> Text("${(progress * 100).toInt()}%", style = IslandTextStyles.body.copy(color = islandTextColor()))
+                    }
                 },
             )
             if (!text.isNullOrBlank()) {
@@ -72,7 +77,9 @@ fun ProgressExpanded(
             }
             Spacer(Modifier.height(16.dp))
             val barModifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding)
-            if (indeterminate) {
+            if (!hasProgress) {
+                // Text-only live update: no bar.
+            } else if (indeterminate) {
                 LinearWavyProgressIndicator(modifier = barModifier, color = accent, trackColor = Color.White.copy(alpha = 0.2f))
             } else {
                 LinearWavyProgressIndicator(
@@ -82,7 +89,7 @@ fun ProgressExpanded(
                     trackColor = Color.White.copy(alpha = 0.2f),
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            if (hasProgress) Spacer(Modifier.height(16.dp))
             ConnectedButtonRow(
                 height = 44.dp,
                 modifier = Modifier.padding(horizontal = sidePadding).padding(bottom = spec.expandedBottomPadding),

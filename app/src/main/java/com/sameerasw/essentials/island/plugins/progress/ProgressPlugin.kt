@@ -1,5 +1,7 @@
 package com.sameerasw.essentials.island.plugins.progress
 
+import com.sameerasw.essentials.island.ui.components.RollingText
+
 import com.sameerasw.essentials.island.ui.components.rememberLoopValue
 import com.sameerasw.essentials.island.ui.components.islandStill
 import com.sameerasw.essentials.island.ui.components.islandAccent
@@ -171,11 +173,19 @@ class ProgressPlugin : BaseIslandPlugin() {
                 priority = IslandPriority.PROGRESS,
                 expandedParticles = true,
                 placement = CompactPlacement.Dynamic,
-                compact = listOf(
-                    CompactCell("progress.ring") {
-                        ProgressRing(progress, indeterminate, image, islandAccent(), tinted = d.iconIsGlyph)
-                    },
-                ),
+                compact = if (d.hasProgress) {
+                    listOf(
+                        CompactCell("progress.ring") {
+                            ProgressRing(progress, indeterminate, image, islandAccent(), tinted = d.iconIsGlyph)
+                        },
+                    )
+                } else {
+                    // Text-only live update: the app's glyph plus its status chip text (e.g. "24:38").
+                    listOfNotNull(
+                        CompactCell("progress.icon") { LiveUpdateGlyph(image, islandAccent(), tinted = d.iconIsGlyph) },
+                        d.shortText?.let { label -> CompactCell("progress.text") { RollingText(label) } },
+                    )
+                },
                 expanded = ExpandedContent { scope ->
                     ProgressExpanded(
                         icon = icons[d.key]?.first ?: d.icon,
@@ -185,6 +195,8 @@ class ProgressPlugin : BaseIslandPlugin() {
                         progress = progress,
                         indeterminate = indeterminate,
                         accent = islandAccent(),
+                        hasProgress = d.hasProgress,
+                        shortText = d.shortText,
                         actions = d.actions,
                         onAction = { action ->
                             IslandHaptics.button(context)
@@ -233,7 +245,7 @@ class ProgressPlugin : BaseIslandPlugin() {
     }
 
     private fun pillLabel(entry: ProgressNotificationData): String =
-        (entry.shortText ?: if (entry.isIndeterminate) "" else "${entry.progress.toInt()}%").take(PILL_MAX_CHARS)
+        (entry.shortText ?: if (entry.isIndeterminate || !entry.hasProgress) "" else "${entry.progress.toInt()}%").take(PILL_MAX_CHARS)
 
     companion object {
         const val ITEM_KEY = "progress"
@@ -311,6 +323,18 @@ private fun ProgressPill(progress: Float, indeterminate: Boolean, icon: ImageBit
             }
         }
     }
+}
+
+@Composable
+private fun LiveUpdateGlyph(icon: ImageBitmap?, color: Color, size: Dp = 18.dp, tinted: Boolean = false) {
+    if (icon == null) return
+    Image(
+        bitmap = icon,
+        contentDescription = null,
+        contentScale = if (tinted) ContentScale.Fit else ContentScale.Crop,
+        colorFilter = if (tinted) ColorFilter.tint(color) else null,
+        modifier = Modifier.size(size).clip(CircleShape),
+    )
 }
 
 @Composable

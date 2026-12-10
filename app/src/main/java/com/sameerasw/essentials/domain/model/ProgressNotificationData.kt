@@ -27,4 +27,6 @@ data class ProgressNotificationData(
     val shortText: String? = null,
     val iconIsGlyph: Boolean = false,
     val isSilent: Boolean = false,
+    // False for Android live updates (promoted ongoing) that carry only text, e.g. a focus timer or delivery status.
+    val hasProgress: Boolean = true,
 )

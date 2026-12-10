@@ -1111,7 +1111,7 @@ class NotificationListener : NotificationListenerService() {
         if (!isRepost) WatchNotificationSyncManager.onNotificationPosted(applicationContext, sbn, isSilentNotification(sbn, rankingMap))
 
         val extras = sbn.notification.extras
-        if (extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE))) {
+        if (extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE) || LiveUpdateSnoozer.isLiveUpdate(sbn))) {
             scheduleProgressRefresh()
         } else if (sbn.isOngoing && isNavigationNotification(sbn)) {
             scheduleProgressRefresh()
@@ -1912,7 +1912,9 @@ class NotificationListener : NotificationListenerService() {
         val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
 
         val hasProgress = max > 0 || (indeterminate && extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE))
-        if (!hasProgress) return null
+        // Android live updates don't need a progress bar (e.g. a focus timer or delivery status); show them anyway,
+        // unless they're a running timer/stopwatch, which the Timer item already shows.
+        if (!hasProgress && !isTextLiveUpdate(sbn)) return null
 
         val progressPct = if (max > 0) {
             (current.toFloat() / max.toFloat() * 100f).coerceIn(0f, 100f)
@@ -1964,6 +1966,7 @@ class NotificationListener : NotificationListenerService() {
             text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             iconIsGlyph = iconIsGlyph,
             isSilent = !LiveUpdateSnoozer.isLiveUpdate(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
+            hasProgress = hasProgress,
             shortText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim()?.takeIf { it.isNotEmpty() },
             appName = try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
@@ -2198,8 +2201,14 @@ class NotificationListener : NotificationListenerService() {
             ChronometerRepository.entries.value.any { it.key == sbn.key } &&
             SettingsRepository(applicationContext).isIslandShowTimersEnabled()
 
+    // A live update with no progress bar that isn't a running timer (those go to the Timer item).
+    private fun isTextLiveUpdate(sbn: StatusBarNotification): Boolean =
+        (LiveUpdateSnoozer.isLiveUpdate(sbn) || isFakeLiveUpdate(sbn)) &&
+            ChronometerRepository.entries.value.none { it.key == sbn.key }
+
     private fun isHandledAsProgress(sbn: StatusBarNotification): Boolean {
         if (!SettingsRepository(applicationContext).isIslandNotifKeepProgressEnabled()) return false
+        if (isTextLiveUpdate(sbn)) return true
         val extras = sbn.notification?.extras ?: return false
         return extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
             extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
