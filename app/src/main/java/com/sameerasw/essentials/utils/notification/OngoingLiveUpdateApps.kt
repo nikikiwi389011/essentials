@@ -35,6 +35,8 @@ object OngoingLiveUpdateApps {
         val badgeViewName: String? = null,
         // Resource name of a view to show before the title, e.g. Transit's walk/bus mode icon.
         val titleIconViewName: String? = null,
+        // Show the notification's own expanded layout in the expanded island, as the shade draws it.
+        val mirrorExpanded: Boolean = false,
     )
 
     val all: List<App> = listOf(
@@ -47,6 +49,7 @@ object OngoingLiveUpdateApps {
             badgeViewName = "floatingServiceName",
             // The current step's mode icon (walking figure, bus, ...) next to "Go now".
             titleIconViewName = "image",
+            mirrorExpanded = true,
         ),
     )
 
@@ -67,6 +70,20 @@ object OngoingLiveUpdateApps {
     fun badge(key: String): Bitmap? = badges[key]
 
     fun titleIcon(key: String): Bitmap? = titleIcons[key]
+
+    /**
+     * The expanded layout the notification shade shows for [sbn], header included, for apps that
+     * want their notification mirrored. Rebuilt from the notification with Android's own template,
+     * falling back to the app's bare custom view.
+     */
+    fun expandedView(context: Context, sbn: StatusBarNotification): RemoteViews? {
+        if (byPackage[sbn.packageName]?.mirrorExpanded != true) return null
+        @Suppress("DEPRECATION")
+        return runCatching { Notification.Builder.recoverBuilder(context, sbn.notification).createBigContentView() }
+            .onFailure { Log.w(TAG, "Couldn't rebuild ${sbn.packageName} expanded view", it) }
+            .getOrNull()
+            ?: sbn.notification.bigContentView
+    }
 
     fun onRemoved(key: String) {
         badges.remove(key)

@@ -1973,6 +1973,7 @@ class NotificationListener : NotificationListenerService() {
             iconIsGlyph = iconIsGlyph,
             textBadge = OngoingLiveUpdateApps.badge(sbn.key),
             titleIcon = OngoingLiveUpdateApps.titleIcon(sbn.key),
+            expandedView = OngoingLiveUpdateApps.expandedView(applicationContext, sbn),
             isSilent = !isLiveUpdateLike(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
             hasProgress = hasProgress,
             shortText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim()?.takeIf { it.isNotEmpty() }

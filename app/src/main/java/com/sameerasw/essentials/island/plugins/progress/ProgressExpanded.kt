@@ -1,5 +1,9 @@
 package com.sameerasw.essentials.island.plugins.progress
 
+import androidx.compose.ui.viewinterop.AndroidView
+import android.util.Log
+import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -51,6 +55,7 @@ fun ProgressExpanded(
     shortText: String? = null,
     textBadge: Bitmap? = null,
     titleIcon: Bitmap? = null,
+    expandedView: RemoteViews? = null,
     actions: List<NotificationActionItem>,
     onAction: (NotificationActionItem) -> Unit,
     onOpen: () -> Unit,
@@ -58,6 +63,10 @@ fun ProgressExpanded(
 ) {
     IslandSurfaceAccent(accent)
     val spec = scope.spec
+    if (expandedView != null) {
+        MirroredExpanded(expandedView, onOpen, scope)
+        return
+    }
     val sidePadding = spec.expandedPadding + spec.expandedCorner * 0.35f
     Box(propagateMinConstraints = true) {
         Column(Modifier.fillMaxWidth().padding(spec.expandedOutset)) {
@@ -139,5 +148,41 @@ fun ProgressExpanded(
                 },
             )
         }
+    }
+}
+
+/**
+ * Draws an app's own expanded notification layout, exactly as the shade does, below the camera.
+ * It is re-inflated whenever the app posts a new layout; tapping it opens the app.
+ */
+@Composable
+private fun MirroredExpanded(remote: RemoteViews, onOpen: () -> Unit, scope: IslandExpandedScope) {
+    val spec = scope.spec
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(spec.expandedOutset)
+            .padding(top = spec.expandedTopPadding + spec.compactHeight, bottom = spec.expandedBottomPadding),
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxWidth(),
+            factory = { context ->
+                FrameLayout(context).apply {
+                    setOnClickListener {
+                        onOpen()
+                        scope.collapse()
+                    }
+                }
+            },
+            update = { frame ->
+                if (frame.tag !== remote) {
+                    frame.tag = remote
+                    frame.removeAllViews()
+                    runCatching { remote.apply(frame.context, frame) }
+                        .onSuccess { frame.addView(it) }
+                        .onFailure { Log.w("ProgressExpanded", "Couldn't draw mirrored notification", it) }
+                }
+            },
+        )
     }
 }

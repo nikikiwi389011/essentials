@@ -33,4 +33,6 @@ data class ProgressNotificationData(
     val textBadge: Bitmap? = null,
     // Image shown before `title`, e.g. Transit's walk/bus mode icon.
     val titleIcon: Bitmap? = null,
+    // The notification's own expanded layout, shown as-is in the expanded island (e.g. Transit).
+    val expandedView: android.widget.RemoteViews? = null,
 )
