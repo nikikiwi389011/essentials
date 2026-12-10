@@ -34,7 +34,6 @@ fun IslandLiveUpdatesOptionsBottomSheet(onDismissRequest: () -> Unit) {
     val view = LocalView.current
     val settings = remember { SettingsRepository(context) }
     var count by remember { mutableIntStateOf(settings.getIslandLiveUpdatesCount()) }
-    var expanded by remember { mutableStateOf(settings.isIslandLiveUpdatesExpandedEnabled()) }
 
     EssentialsBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -78,16 +77,6 @@ fun IslandLiveUpdatesOptionsBottomSheet(onDismissRequest: () -> Unit) {
                     )
                 }
 
-                IconToggleItem(
-                    iconRes = R.drawable.rounded_downloading_24,
-                    title = stringResource(R.string.island_live_updates_expanded_title),
-                    isChecked = expanded,
-                    onCheckedChange = {
-                        HapticUtil.performVirtualKeyHaptic(view)
-                        expanded = it
-                        settings.setIslandLiveUpdatesExpandedEnabled(it)
-                    },
-                )
             }
             IslandVisibilityOptions("live_updates")
         }
