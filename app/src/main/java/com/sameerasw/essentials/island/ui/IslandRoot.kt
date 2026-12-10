@@ -170,15 +170,6 @@ private enum class SwipeIntent { Hide, Dismiss }
 
 // The window never moves; the surface is always horizontally centred in it (= on the camera).
 // Only the surface's width/height/corner animate, read in layout/draw so frames don't recompose.
-private fun readableOnDark(color: Color): Color {
-    var result = color
-    var steps = 0
-    while (result.luminance() < 0.4f && steps < 10) {
-        result = androidx.compose.ui.graphics.lerp(result, Color.White, 0.12f)
-        steps++
-    }
-    return result
-}
 
 
 private const val SURFACE_PULSE_DURATION_MS = 1450
@@ -194,16 +185,22 @@ fun IslandRoot(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val iconBase = if (targetSpec.iconMaterialYou) primary else Color.White
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // An item's own accent wins; in "App" mode, items without one use their source app's colour.
+    fun accentOf(key: String?): Color? {
+        val item = key?.let { state.items[it] } ?: return null
+        return item.accent ?: if (targetSpec.iconAppColors) AppAccentColors.of(context, item.sourcePackage) else null
+    }
     fun iconFor(accent: Color?): Color =
         readableOnDark(if (targetSpec.iconDynamic) accent ?: iconBase else targetSpec.iconColorCustom ?: iconBase)
-    val compactAccent = state.arrangement.visibleItems.firstNotNullOfOrNull { key -> state.items[key]?.accent }
+    val compactAccent = state.arrangement.visibleItems.firstNotNullOfOrNull { key -> accentOf(key) }
     if (IslandColorBridge.enabled) {
-        val bridgedColor = iconFor(state.items[state.focusedKey]?.accent ?: compactAccent)
+        val bridgedColor = iconFor(accentOf(state.focusedKey) ?: compactAccent)
         LaunchedEffect(bridgedColor) { IslandColorBridge.publish(bridgedColor.toArgb()) }
     }
     IslandRootContent(
         state, targetSpec, actions, onTargetBoundsChanged, registerCollapseAnimator, showCameraRing, cameraGeometry,
-        iconTarget = iconFor(state.items[state.focusedKey]?.accent ?: compactAccent),
+        iconTarget = iconFor(accentOf(state.focusedKey) ?: compactAccent),
         collapsedIconTarget = iconFor(compactAccent),
     )
 }

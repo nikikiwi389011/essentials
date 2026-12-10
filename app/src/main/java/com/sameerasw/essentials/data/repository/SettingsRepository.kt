@@ -705,6 +705,7 @@ class SettingsRepository(
         const val KEY_ISLAND_ICON_COLOR_CUSTOM = "island_icon_color_custom"
         const val KEY_ISLAND_ICON_MATERIAL_YOU = "island_icon_material_you"
         const val ISLAND_ICON_COLOR_DYNAMIC = "dynamic"
+        const val ISLAND_ICON_COLOR_APP = "app"
         const val ISLAND_ICON_COLOR_CUSTOM = "custom"
         const val KEY_ISLAND_TIME_FORMAT = "island_time_format"
         const val KEY_ISLAND_TIME_PERIOD = "island_time_period"

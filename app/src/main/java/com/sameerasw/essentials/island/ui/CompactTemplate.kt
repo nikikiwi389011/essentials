@@ -159,6 +159,20 @@ fun CompactTemplate(
     }
     val splitAcrossCamera = spec.growDirection == 0 && state.arrangement.visibleItems.size == 1 &&
         state.arrangement.before.isNotEmpty() && state.arrangement.after.isNotEmpty()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // In "App" mode each item in the pill is drawn in its own app's colour.
+    fun cellColorOf(itemKey: String): Color? {
+        if (!spec.iconAppColors) return null
+        val item = state.items[itemKey] ?: return null
+        return (item.accent ?: AppAccentColors.of(context, item.sourcePackage))?.let(::readableOnDark)
+    }
+    @Composable
+    fun Tinted(itemKey: String, content: @Composable () -> Unit) {
+        val color = cellColorOf(itemKey)
+        // Chips draw their own ink, so leave them alone.
+        if (color == null || (spec.chips && state.items[itemKey]?.chip == true)) content()
+        else CompositionLocalProvider(LocalIslandIconColor provides color) { content() }
+    }
     fun chipColorOf(itemKey: String): Color? =
         state.items[itemKey]?.takeIf { spec.chips && it.chip && !splitAcrossCamera }?.let { it.accent ?: iconColor ?: primary }
 
@@ -287,7 +301,7 @@ fun CompactTemplate(
                                             },
                                         ),
                                     contentAlignment = Alignment.Center,
-                                ) { ScaledCell(cellScale) { member.cell.content() } }
+                                ) { ScaledCell(cellScale) { Tinted(member.itemKey) { member.cell.content() } } }
                             }
                         }
                     }
@@ -295,7 +309,7 @@ fun CompactTemplate(
                     Box(
                         modifier = if (unit.itemKey in multiPart) measured.height(spec.cellSize) else measured.height(spec.cellSize).defaultMinSize(minWidth = spec.cellSize),
                         contentAlignment = Alignment.Center,
-                    ) { ScaledCell(cellScale) { unit.cells[0].cell.content() } }
+                    ) { ScaledCell(cellScale) { Tinted(unit.cells[0].itemKey) { unit.cells[0].cell.content() } } }
                 }
             }
         }

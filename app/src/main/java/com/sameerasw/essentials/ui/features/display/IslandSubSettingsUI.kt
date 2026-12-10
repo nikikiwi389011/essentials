@@ -991,6 +991,7 @@ fun IslandVisualsSettingsUI(
             }
             val modeLabels = mapOf(
                 SettingsRepository.ISLAND_ICON_COLOR_DYNAMIC to stringResource(R.string.island_icon_color_dynamic),
+                SettingsRepository.ISLAND_ICON_COLOR_APP to stringResource(R.string.island_icon_color_app),
                 SettingsRepository.ISLAND_ICON_COLOR_CUSTOM to stringResource(R.string.island_icon_color_custom),
             )
             SegmentedPicker(

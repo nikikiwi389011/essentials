@@ -903,7 +903,8 @@ class IslandCoordinator(
         } else {
             minOf(settings.getIslandExpandedWidth(), available / scale)
         }
-        val iconCustomMode = settings.getString(SettingsRepository.KEY_ISLAND_ICON_COLOR_MODE, null) == SettingsRepository.ISLAND_ICON_COLOR_CUSTOM
+        val iconColorMode = settings.getString(SettingsRepository.KEY_ISLAND_ICON_COLOR_MODE, null)
+        val iconCustomMode = iconColorMode == SettingsRepository.ISLAND_ICON_COLOR_CUSTOM
         val iconMaterialYou = settings.getBoolean(SettingsRepository.KEY_ISLAND_ICON_MATERIAL_YOU, true)
         IslandMotion.speed = settings.getIslandAnimationSpeed().coerceIn(0.5f, 1.5f)
         spec.value = IslandLayoutSpec(
@@ -977,6 +978,7 @@ class IslandCoordinator(
             themedText = settings.getBoolean(SettingsRepository.KEY_ISLAND_THEMED_TEXT, false),
             chips = settings.getBoolean(SettingsRepository.KEY_ISLAND_CHIPS, false),
             iconMaterialYou = iconMaterialYou,
+            iconAppColors = iconColorMode == SettingsRepository.ISLAND_ICON_COLOR_APP,
         )
         windowHost.maxWidthPx = (maxOf(lineWidth, expandedWidth * scale) * density).toInt()
         windowHost.updateGeometry(geo)

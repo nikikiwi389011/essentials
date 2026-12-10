@@ -65,6 +65,8 @@ data class IslandLayoutSpec(
     val themedText: Boolean = false,
     val chips: Boolean = false,
     val iconMaterialYou: Boolean = true,
+    // "App" icon colour mode: each item takes its source app's colour.
+    val iconAppColors: Boolean = false,
 ) {
     val compactHeight: Dp get() = cameraDiameter + verticalGap * 2
     val cameraSlotWidth: Dp get() = (cameraDiameter + cameraGap * 2) * cameraPresence
