@@ -179,10 +179,34 @@ private fun MirroredExpanded(remote: RemoteViews, onOpen: () -> Unit, scope: Isl
                     frame.tag = remote
                     frame.removeAllViews()
                     runCatching { remote.apply(frame.context, frame) }
-                        .onSuccess { frame.addView(it) }
+                        .onSuccess {
+                            frame.addView(it)
+                            showAppIcon(it, remote.`package`)
+                        }
                         .onFailure { Log.w("ProgressExpanded", "Couldn't draw mirrored notification", it) }
                 }
             },
         )
     }
+}
+
+/**
+ * Outside the shade the header's icon slot loses the notification colour and draws a pale, hard to
+ * see glyph. Put the app's own launcher icon there, as the shade shows it.
+ */
+private fun showAppIcon(root: android.view.View, packageName: String) {
+    val id = root.resources.getIdentifier("icon", "id", "android").takeIf { it != 0 } ?: return
+    val slot = root.findViewById<android.widget.ImageView>(id) ?: return
+    val icon = runCatching { root.context.packageManager.getApplicationIcon(packageName) }.getOrNull() ?: return
+    slot.background = null
+    slot.imageTintList = null
+    slot.colorFilter = null
+    slot.setPadding(0, 0, 0, 0)
+    slot.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+    // A plain bitmap, so the slot can't restyle an adaptive icon (it drops the coloured background).
+    val size = 192
+    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    icon.setBounds(0, 0, size, size)
+    icon.draw(android.graphics.Canvas(bitmap))
+    slot.setImageBitmap(bitmap)
 }
