@@ -18,6 +18,7 @@ import android.widget.TextView
 import com.sameerasw.essentials.R
 import android.service.notification.StatusBarNotification
 import com.sameerasw.essentials.utils.AppUtil
+import com.sameerasw.essentials.utils.clock.SamsungClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +115,7 @@ object ChronometerRepository {
     fun isCandidate(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
         if (isRecorderSession(sbn)) return true
+        if (SamsungClock.isChronometerCandidate(sbn)) return true
         if (CallNotificationParser.isCall(sbn) || n.category == Notification.CATEGORY_TRANSPORT) return false
         if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return false
         val chronometer = n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || timeMetric(n.extras) != null
@@ -130,7 +132,9 @@ object ChronometerRepository {
         val n = sbn.notification
         val extras = n.extras
         val previous = tracked[sbn.key]
-        if (!sbn.isOngoing || hasProgress(extras)) {
+        val samsung = SamsungClock.isChronometerCandidate(sbn)
+        // Samsung Clock timers can carry a progress bar; they're still timers.
+        if (!sbn.isOngoing || (hasProgress(extras) && !samsung)) {
             remove(sbn.key)
             return
         }
@@ -141,9 +145,40 @@ object ChronometerRepository {
         val countDown: Boolean
         val base: Long
         val frozen: Long
-        val custom = if (recorder || n.actions.isNullOrEmpty()) inflateCustom(context, n) else null
+        // Samsung Clock keeps the live counter in a custom view when it doesn't set the standard chronometer extras.
+        val samsungCustom = samsung && metric == null && !extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+        val custom = when {
+            samsungCustom -> inflateRemote(context, SamsungClock.chronometerRemoteView(extras)) ?: inflateCustom(context, n)
+            recorder || n.actions.isNullOrEmpty() -> inflateCustom(context, n)
+            else -> null
+        }
         val clock = custom?.let { findChronometer(it) }
-        if (recorder && clock != null) {
+        if (samsungCustom && clock != null) {
+            // Chronometer.base is on the elapsedRealtime clock: the target for count-down, the start for count-up.
+            // Samsung swaps Pause for Resume on the notification itself while paused.
+            val resumeAction = n.actions.orEmpty().any { a -> RESUME_WORDS.any { a.title?.toString()?.lowercase()?.contains(it) == true } }
+            running = !resumeAction && (chronometerStarted(clock) ?: !hasResumeButton(custom))
+            countDown = clock.isCountDown
+            base = now + (clock.base - SystemClock.elapsedRealtime())
+            frozen = when {
+                running -> 0L
+                else -> parseClockText(clock.text)
+                    ?: previous?.takeIf { it.running }?.displayMillis(now)
+                    ?: abs(now - base)
+            }
+        } else if (samsungCustom) {
+            // No live counter anywhere: show the time printed in the notification (updated on each repost).
+            // Only for notifications that identify as a timer/stopwatch, so e.g. "07:00" in other ongoing notifications isn't misread.
+            val text = if (SamsungClock.isTimerOrStopwatch(sbn)) parseClock(extras) ?: custom?.let { parseCustomText(it) } else null
+            if (text == null) {
+                remove(sbn.key)
+                return
+            }
+            running = false
+            countDown = !SamsungClock.isStopwatch(sbn)
+            base = previous?.base ?: now
+            frozen = text
+        } else if (recorder && clock != null) {
             // The custom view's Chronometer is the real counter; `when` is reset on every pause/resume repost.
             val elapsed = (SystemClock.elapsedRealtime() - clock.base).coerceAtLeast(0L)
             running = chronometerStarted(clock) ?: !hasResumeButton(custom)
@@ -218,8 +253,11 @@ object ChronometerRepository {
     }
 
     // Apps like Recorder put their buttons only in a custom RemoteViews layout; inflate it and reuse its click handlers.
-    private fun inflateCustom(context: Context, n: Notification): View? {
-        val remote = n.bigContentView ?: n.contentView ?: return null
+    private fun inflateCustom(context: Context, n: Notification): View? =
+        inflateRemote(context, n.bigContentView ?: n.contentView)
+
+    private fun inflateRemote(context: Context, remote: android.widget.RemoteViews?): View? {
+        remote ?: return null
         if (Looper.myLooper() != Looper.getMainLooper()) return null
         return runCatching { remote.apply(context, FrameLayout(context)) }.getOrNull()
     }
@@ -291,10 +329,20 @@ object ChronometerRepository {
             extras.getCharSequence(Notification.EXTRA_TEXT),
             extras.getCharSequence(Notification.EXTRA_TITLE),
         ).joinToString(" ")
-        val match = CLOCK_PATTERN.find(text) ?: return null
+        return parseClockText(text)
+    }
+
+    private fun parseClockText(text: CharSequence?): Long? {
+        val match = CLOCK_PATTERN.find(text ?: return null) ?: return null
         val (a, b, c) = match.destructured
         val seconds = if (c.isNotEmpty()) number(a) * 3600 + number(b) * 60 + number(c) else number(a) * 60 + number(b)
         return seconds * 1000L
+    }
+
+    private fun parseCustomText(root: View): Long? {
+        if (root is TextView) parseClockText(root.text)?.let { return it }
+        if (root is ViewGroup) for (i in 0 until root.childCount) parseCustomText(root.getChildAt(i))?.let { return it }
+        return null
     }
 
     private fun number(digits: String): Long = digits.fold(0L) { acc, ch -> acc * 10 + Character.digit(ch, 10) }

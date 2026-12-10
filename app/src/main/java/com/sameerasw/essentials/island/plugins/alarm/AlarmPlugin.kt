@@ -31,7 +31,9 @@ import com.sameerasw.essentials.island.model.IslandExpandedScope
 import com.sameerasw.essentials.island.model.IslandItem
 import com.sameerasw.essentials.island.model.IslandPriority
 import com.sameerasw.essentials.island.model.LineContent
+import com.sameerasw.essentials.island.model.PluginRequest
 import com.sameerasw.essentials.island.plugins.BaseIslandPlugin
+import com.sameerasw.essentials.island.plugins.launchPackage
 import com.sameerasw.essentials.island.plugins.sendPendingIntent
 import com.sameerasw.essentials.island.ui.IslandTextStyles
 import com.sameerasw.essentials.island.ui.components.CameraRow
@@ -41,6 +43,11 @@ import com.sameerasw.essentials.island.ui.components.ConnectedTextLabel
 import com.sameerasw.essentials.island.ui.components.IslandIcon
 import com.sameerasw.essentials.island.ui.components.MarqueeText
 import com.sameerasw.essentials.utils.CalendarEventUtil
+import com.sameerasw.essentials.utils.clock.ClockAlert
+import com.sameerasw.essentials.utils.clock.ClockAlertRepository
+import android.provider.AlarmClock
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -61,11 +68,24 @@ class AlarmPlugin : BaseIslandPlugin() {
     private var registered = false
     private val recheck = Runnable { render() }
 
+    // Ringing alarm / finished timer from a supported clock app (Samsung Clock); shown in place of the upcoming alarm.
+    private var ringing: ClockAlert? = null
+    private var alertObserver: Job? = null
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) = render()
     }
 
     override fun onStart() {
+        alertObserver = ctx?.scope?.launch {
+            ClockAlertRepository.alerts.collect { alerts ->
+                val next = alerts.maxByOrNull { it.postedAt }
+                val fresh = next != null && next.key != ringing?.key
+                ringing = next
+                render()
+                if (fresh && settings.isIslandShowAlarmEnabled()) ctx?.let { it.request(PluginRequest.Expand(ITEM_KEY)) }
+            }
+        }
         try {
             context.registerReceiver(
                 receiver,
@@ -81,6 +101,9 @@ class AlarmPlugin : BaseIslandPlugin() {
     }
 
     override fun onStop() {
+        alertObserver?.cancel()
+        alertObserver = null
+        ringing = null
         ctx?.mainHandler?.removeCallbacks(recheck)
         if (registered) {
             try {
@@ -101,6 +124,10 @@ class AlarmPlugin : BaseIslandPlugin() {
         c.mainHandler.removeCallbacks(recheck)
         if (!settings.isIslandShowAlarmEnabled()) {
             publish(null)
+            return
+        }
+        ringing?.let {
+            publishRinging(it)
             return
         }
         val windowMs = settings.getIslandAlarmWindowHours() * HOUR_MS
@@ -145,11 +172,103 @@ class AlarmPlugin : BaseIslandPlugin() {
                     ).joinToString(" · "),
                 ),
                 expanded = ExpandedContent { scope ->
-                    AlarmExpanded(title, fullTime, remainingFull, scope) { sendPendingIntent(context, info.showIntent) }
+                    AlarmExpanded(title, fullTime, remainingFull, scope) { openUpcoming(info) }
                 },
-                onOpen = { sendPendingIntent(context, info.showIntent) },
+                onOpen = { openUpcoming(info) },
             ),
         )
+    }
+
+    private fun openUpcoming(info: AlarmManager.AlarmClockInfo) {
+        if (sendPendingIntent(context, info.showIntent)) return
+        // Some clock apps (e.g. Samsung Clock) don't always set a usable show intent.
+        try {
+            context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: Exception) {
+        }
+        info.showIntent?.creatorPackage?.let { launchPackage(context, it) }
+    }
+
+    private fun publishRinging(alert: ClockAlert) {
+        val icon = if (alert.isTimer) R.drawable.rounded_timer_24 else R.drawable.rounded_alarm_24
+        val title = alert.title ?: context.getString(if (alert.isTimer) R.string.island_timer_default else R.string.island_show_alarm_title)
+        val nowMs = System.currentTimeMillis()
+        val now = NextAlarm.format(context, nowMs, withPeriod = true)
+        // Keep the shown clock time current while it rings.
+        ctx?.mainHandler?.postDelayed(recheck, 60_000L - nowMs % 60_000L + 50L)
+        val open = {
+            if (!sendPendingIntent(context, alert.fullScreenIntent) && !sendPendingIntent(context, alert.contentIntent)) {
+                launchPackage(context, alert.packageName)
+            }
+        }
+        publish(
+            IslandItem(
+                key = ITEM_KEY,
+                priority = IslandPriority.ALARM,
+                priorityOverride = IslandPriority.TIMER_OVERRIDE,
+                placement = CompactPlacement.Dynamic,
+                compact = listOf(
+                    CompactCell("alarm.icon") { IslandIcon(icon, size = 18.dp, tint = islandAccent()) },
+                    CompactCell("alarm.time") { Text(now, style = IslandTextStyles.compact) },
+                ),
+                line = LineContent(
+                    icon = { IslandIcon(icon, tint = islandAccent()) },
+                    start = title,
+                    end = alert.text ?: now,
+                ),
+                expanded = ExpandedContent { scope ->
+                    RingingExpanded(alert, icon, title, now, scope, open)
+                },
+                onOpen = open,
+                sourcePackage = alert.packageName,
+                contentId = alert.key,
+            ),
+        )
+    }
+
+    @Composable
+    private fun RingingExpanded(alert: ClockAlert, icon: Int, title: String, time: String, scope: IslandExpandedScope, open: () -> Unit) {
+        val spec = scope.spec
+        val sidePadding = spec.expandedPadding + spec.expandedCorner * 0.35f
+        Box(propagateMinConstraints = true) {
+            Column(Modifier.fillMaxWidth().padding(spec.expandedOutset)) {
+                Spacer(Modifier.height(spec.expandedTopPadding))
+                scope.CameraRow(
+                    title = title,
+                    start = { IslandIcon(icon, size = 20.dp, tint = islandAccent()) },
+                    end = { Text(time, style = IslandTextStyles.title) },
+                )
+                alert.text?.let {
+                    Spacer(Modifier.height(4.dp))
+                    MarqueeText(
+                        text = it,
+                        style = IslandTextStyles.body,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                val buttons = alert.actions.take(3).map { action ->
+                    ConnectedItem({
+                        action.perform(context)
+                        scope.collapse()
+                    }) { ConnectedTextLabel(action.title) }
+                }.ifEmpty {
+                    listOf(
+                        ConnectedItem({
+                            open()
+                            scope.collapse()
+                        }) { ConnectedTextLabel(stringResource(R.string.island_progress_open)) },
+                    )
+                }
+                ConnectedButtonRow(
+                    height = 44.dp,
+                    modifier = Modifier.padding(horizontal = sidePadding).padding(bottom = spec.expandedBottomPadding),
+                    container = Color.White.copy(alpha = 0.2f),
+                    items = buttons,
+                )
+            }
+        }
     }
 
     @Composable

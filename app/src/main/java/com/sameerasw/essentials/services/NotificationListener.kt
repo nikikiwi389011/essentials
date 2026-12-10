@@ -20,6 +20,8 @@ import com.sameerasw.essentials.utils.PriorityModeUtil
 import com.sameerasw.essentials.utils.DeviceUtils
 import com.sameerasw.essentials.utils.notification.NotificationRepostFilter
 import com.sameerasw.essentials.utils.chronometer.ChronometerRepository
+import com.sameerasw.essentials.utils.clock.ClockAlertRepository
+import com.sameerasw.essentials.utils.clock.SamsungClock
 import com.sameerasw.essentials.utils.call.CallNotificationParser
 import com.sameerasw.essentials.utils.call.CallStateRepository
 import android.app.Notification
@@ -409,6 +411,8 @@ class NotificationListener : NotificationListenerService() {
             ChronometerRepository.clear()
             initialNotifications?.filter { it.packageName != packageName && ChronometerRepository.isCandidate(it) }
                 ?.forEach { ChronometerRepository.onPosted(applicationContext, it) }
+            ClockAlertRepository.clear()
+            initialNotifications?.filter { ClockAlertRepository.isCandidate(it) }?.forEach { ClockAlertRepository.onPosted(it) }
 
             // Initial discovery from active notifications
             initialNotifications?.forEach { sbn ->
@@ -1099,6 +1103,7 @@ class NotificationListener : NotificationListenerService() {
         val isRepost = NotificationRepostFilter.isUnchangedRepost(sbn)
         if (CallNotificationParser.isCall(sbn)) CallStateRepository.onCallNotificationPosted(applicationContext, sbn)
         if (ChronometerRepository.isCandidate(sbn)) ChronometerRepository.onPosted(applicationContext, sbn)
+        if (ClockAlertRepository.isCandidate(sbn)) ClockAlertRepository.onPosted(sbn)
         if (isOngoingScreenCaptureNotification(sbn)) {
             ScreenOffAccessibilityService.updateSmartPixelsState()
         }
@@ -1117,7 +1122,7 @@ class NotificationListener : NotificationListenerService() {
 
         if (isHandledAsProgress(sbn)) {
             notifyAlertRemoved(sbn.key)
-        } else if (!isRepost && isHeadsUpNotification(sbn, rankingMap, allowSilent = true)) {
+        } else if (!isRepost && isHeadsUpNotification(sbn, rankingMap, allowSilent = true) && !isClockAlertShownByIsland(sbn)) {
             runOffMain {
                 val alert = extractNotificationAlert(sbn)?.copy(
                     isSilent = isSilentNotification(sbn, rankingMap),
@@ -1518,6 +1523,7 @@ class NotificationListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         if (CallNotificationParser.isCall(sbn)) CallStateRepository.onCallNotificationPosted(applicationContext, sbn)
         if (ChronometerRepository.isCandidate(sbn)) ChronometerRepository.onPosted(applicationContext, sbn)
+        if (ClockAlertRepository.isCandidate(sbn)) ClockAlertRepository.onPosted(sbn)
         scheduleProgressRefresh()
     }
 
@@ -1525,6 +1531,7 @@ class NotificationListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         CallStateRepository.onCallNotificationRemoved(sbn.key)
         ChronometerRepository.onRemoved(sbn.key)
+        ClockAlertRepository.onRemoved(sbn.key)
         scheduleProgressRefresh()
     }
 
@@ -1535,6 +1542,7 @@ class NotificationListener : NotificationListenerService() {
         HilightProgressTracker.onRemoved(sbn.key)
         CallStateRepository.onCallNotificationRemoved(sbn.key)
         ChronometerRepository.onRemoved(sbn.key)
+        ClockAlertRepository.onRemoved(sbn.key)
         unreadNotifications.remove(sbn.key)
         WatchNotificationSyncManager.onNotificationRemoved(applicationContext, sbn.key)
         lastCallVibrateTime.remove(sbn.key)
@@ -2042,6 +2050,7 @@ class NotificationListener : NotificationListenerService() {
         return active.mapNotNull { sbn ->
             if ((sbn.packageName == packageName && !isFakeLiveUpdate(sbn)) || isMediaNotification(sbn)) return@mapNotNull null
             if (islandShowsNavigation && sbn.isOngoing && isNavigationNotification(sbn)) return@mapNotNull null
+            if (isSamsungTimerShownByIsland(sbn)) return@mapNotNull null
             extractProgressNotification(sbn)
         }.distinctBy { it.key }.sortedByDescending { it.postTime }
     }
@@ -2175,8 +2184,19 @@ class NotificationListener : NotificationListenerService() {
     private fun isShownByDedicatedFeature(sbn: StatusBarNotification): Boolean {
         val settings = SettingsRepository(applicationContext)
         if (CallNotificationParser.isCall(sbn) && settings.isIslandShowCallsEnabled()) return true
+        if (isClockAlertShownByIsland(sbn) || isSamsungTimerShownByIsland(sbn)) return true
         return sbn.isOngoing && settings.isIslandShowNavigationEnabled() && isNavigationNotification(sbn)
     }
+
+    // Ringing alarms / finished timers from Samsung Clock are shown by the Island Alarm item.
+    private fun isClockAlertShownByIsland(sbn: StatusBarNotification): Boolean =
+        SamsungClock.isAlert(sbn) && SettingsRepository(applicationContext).isIslandShowAlarmEnabled()
+
+    // Samsung Clock timers can carry a progress bar; keep them in the Timer item rather than also as a live update.
+    private fun isSamsungTimerShownByIsland(sbn: StatusBarNotification): Boolean =
+        SamsungClock.isChronometerCandidate(sbn) &&
+            ChronometerRepository.entries.value.any { it.key == sbn.key } &&
+            SettingsRepository(applicationContext).isIslandShowTimersEnabled()
 
     private fun isHandledAsProgress(sbn: StatusBarNotification): Boolean {
         if (!SettingsRepository(applicationContext).isIslandNotifKeepProgressEnabled()) return false
