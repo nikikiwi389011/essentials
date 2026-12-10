@@ -50,6 +50,7 @@ fun ProgressExpanded(
     hasProgress: Boolean = true,
     shortText: String? = null,
     textBadge: Bitmap? = null,
+    titleIcon: Bitmap? = null,
     actions: List<NotificationActionItem>,
     onAction: (NotificationActionItem) -> Unit,
     onOpen: () -> Unit,
@@ -63,6 +64,15 @@ fun ProgressExpanded(
             Spacer(Modifier.height(spec.expandedTopPadding))
             scope.CameraRow(
                 title = title,
+                titleIcon = titleIcon?.let { icon ->
+                    {
+                        Image(
+                            bitmap = remember(icon) { icon.asImageBitmap() },
+                            contentDescription = null,
+                            modifier = Modifier.height(22.dp).width(22.dp * (icon.width.toFloat() / icon.height.coerceAtLeast(1))),
+                        )
+                    }
+                },
                 start = {
                     IslandBitmap(icon, spec.cellSize, fallbackRes = R.drawable.rounded_downloading_24, tint = if (iconIsGlyph) accent else null)
                 },

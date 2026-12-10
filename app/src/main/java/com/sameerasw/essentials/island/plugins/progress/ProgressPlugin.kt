@@ -179,6 +179,7 @@ class ProgressPlugin : BaseIslandPlugin() {
                     hasProgress = d.hasProgress,
                     shortText = d.shortText,
                     textBadge = d.textBadge,
+                    titleIcon = d.titleIcon,
                     actions = d.actions,
                     onAction = { action ->
                         IslandHaptics.button(context)

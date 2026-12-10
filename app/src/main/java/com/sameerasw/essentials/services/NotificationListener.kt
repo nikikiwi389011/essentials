@@ -1972,6 +1972,7 @@ class NotificationListener : NotificationListenerService() {
                 ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT).takeIf { OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext)) })?.toString(),
             iconIsGlyph = iconIsGlyph,
             textBadge = OngoingLiveUpdateApps.badge(sbn.key),
+            titleIcon = OngoingLiveUpdateApps.titleIcon(sbn.key),
             isSilent = !isLiveUpdateLike(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
             hasProgress = hasProgress,
             shortText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim()?.takeIf { it.isNotEmpty() }

@@ -31,4 +31,6 @@ data class ProgressNotificationData(
     val hasProgress: Boolean = true,
     // Image shown before `text`, e.g. Transit's route-line badge.
     val textBadge: Bitmap? = null,
+    // Image shown before `title`, e.g. Transit's walk/bus mode icon.
+    val titleIcon: Bitmap? = null,
 )

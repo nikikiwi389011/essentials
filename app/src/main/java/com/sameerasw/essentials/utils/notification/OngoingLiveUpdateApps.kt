@@ -33,12 +33,21 @@ object OngoingLiveUpdateApps {
         @StringRes val descriptionRes: Int,
         // Resource name of a view in the app's custom notification layout to show before the text line.
         val badgeViewName: String? = null,
+        // Resource name of a view to show before the title, e.g. Transit's walk/bus mode icon.
+        val titleIconViewName: String? = null,
     )
 
     val all: List<App> = listOf(
         // Transit: the "GO" trip guidance notification ("Go in 3 minutes"), drawn with a custom view.
         // Its big layout draws the route-line badge ("12" on the line colour, or a line icon) in `floatingServiceName`.
-        App("com.thetransitapp.droid", setOf("go_mode"), R.string.island_compat_app_transit_desc, badgeViewName = "floatingServiceName"),
+        App(
+            "com.thetransitapp.droid",
+            setOf("go_mode"),
+            R.string.island_compat_app_transit_desc,
+            badgeViewName = "floatingServiceName",
+            // The current step's mode icon (walking figure, bus, ...) next to "Go now".
+            titleIconViewName = "image",
+        ),
     )
 
     private val byPackage = all.associateBy { it.packageName }
@@ -53,29 +62,40 @@ object OngoingLiveUpdateApps {
 
     private const val TAG = "OngoingLiveUpdateApps"
     private val badges = ConcurrentHashMap<String, Bitmap>()
+    private val titleIcons = ConcurrentHashMap<String, Bitmap>()
 
     fun badge(key: String): Bitmap? = badges[key]
 
+    fun titleIcon(key: String): Bitmap? = titleIcons[key]
+
     fun onRemoved(key: String) {
         badges.remove(key)
+        titleIcons.remove(key)
     }
 
     /** Renders the app's badge view from its custom layout. Inflating RemoteViews needs the main thread. */
     fun onPosted(context: Context, sbn: StatusBarNotification, settings: SettingsRepository) {
         if (!matches(sbn, settings)) return
-        val viewName = byPackage[sbn.packageName]?.badgeViewName ?: return
+        val app = byPackage[sbn.packageName] ?: return
+        if (app.badgeViewName == null && app.titleIconViewName == null) return
         val remote = sbn.notification.bigContentView ?: sbn.notification.contentView ?: return
         val render = {
-            val bitmap = runCatching { renderView(context, remote, viewName) }
-                .onFailure { Log.w(TAG, "Couldn't render ${sbn.packageName} badge", it) }
-                .getOrNull()
-            if (bitmap != null) badges[sbn.key] = bitmap else badges.remove(sbn.key)
+            runCatching {
+                val root = layout(context, remote)
+                store(badges, sbn.key, app.badgeViewName?.let { drawView(root, it) })
+                store(titleIcons, sbn.key, app.titleIconViewName?.let { drawView(root, it) })
+            }.onFailure { Log.w(TAG, "Couldn't render ${sbn.packageName} views", it) }
             NotificationListener.instance?.refreshProgressNow()
         }
         if (Looper.myLooper() == Looper.getMainLooper()) render() else Handler(Looper.getMainLooper()).post { render() }
     }
 
-    private fun renderView(context: Context, remote: RemoteViews, viewName: String): Bitmap? {
+    private fun store(map: MutableMap<String, Bitmap>, key: String, bitmap: Bitmap?) {
+        if (bitmap != null) map[key] = bitmap else map.remove(key)
+    }
+
+    // Inflates and lays out the custom view off-screen so its pieces can be drawn.
+    private fun layout(context: Context, remote: RemoteViews): View {
         val root = remote.apply(context, FrameLayout(context))
         val width = context.resources.displayMetrics.widthPixels
         root.measure(
@@ -83,6 +103,10 @@ object OngoingLiveUpdateApps {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        return root
+    }
+
+    private fun drawView(root: View, viewName: String): Bitmap? {
         val target = find(root, viewName) ?: return null
         if (target.visibility != View.VISIBLE || target.width <= 0 || target.height <= 0) {
             Log.d(TAG, "$viewName not drawable: vis=${target.visibility} ${target.width}x${target.height}")

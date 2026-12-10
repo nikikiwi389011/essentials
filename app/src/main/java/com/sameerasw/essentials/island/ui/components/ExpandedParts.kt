@@ -60,6 +60,8 @@ fun IslandExpandedScope.CameraRow(
     title: String? = null,
     start: @Composable RowScope.() -> Unit,
     end: @Composable RowScope.() -> Unit = {},
+    // Optional icon drawn before the title, e.g. a live update's mode icon.
+    titleIcon: (@Composable () -> Unit)? = null,
 ) {
     val horizontalPadding = spec.expandedPadding + spec.expandedCorner * 0.35f
     Column(modifier.fillMaxWidth()) {
@@ -109,12 +111,21 @@ fun IslandExpandedScope.CameraRow(
             }
         }
         if (!title.isNullOrBlank()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)) {
-                MarqueeText(
-                    text = title,
-                    style = IslandTextStyles.title.copy(fontSize = 17.sp),
-                    modifier = Modifier.morphTag(IslandMorph.TITLE),
-                )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (titleIcon != null) {
+                    titleIcon()
+                    Spacer(Modifier.width(8.dp))
+                }
+                Box(Modifier.weight(1f)) {
+                    MarqueeText(
+                        text = title,
+                        style = IslandTextStyles.title.copy(fontSize = 17.sp),
+                        modifier = Modifier.morphTag(IslandMorph.TITLE),
+                    )
+                }
             }
         }
     }
