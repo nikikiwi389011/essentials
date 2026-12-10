@@ -920,6 +920,7 @@ class SettingsRepository(
         const val KEY_ISLAND_NOTIF_KEEP_PROGRESS = "island_notif_keep_progress"
         const val KEY_ISLAND_LIVE_UPDATES_COUNT = "island_live_updates_count"
         const val KEY_ISLAND_LIVE_UPDATES_EXPANDED = "island_live_updates_expanded"
+        const val KEY_ISLAND_COMPAT_APP_PREFIX = "island_compat_app_"
         const val KEY_ISLAND_NOTIF_QUEUE = "island_notif_queue"
         const val KEY_ISLAND_SECONDARY_BUBBLE_SIDE = "island_secondary_bubble_side"
         const val KEY_ISLAND_NOTIF_SKIP_SILENT = "island_notif_skip_silent"
@@ -5337,6 +5338,10 @@ class SettingsRepository(
 
     fun isIslandLiveUpdatesExpandedEnabled(): Boolean = getBoolean(KEY_ISLAND_LIVE_UPDATES_EXPANDED, false)
     fun setIslandLiveUpdatesExpandedEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_LIVE_UPDATES_EXPANDED, enabled)
+
+    // Compatible apps: ongoing notifications Island shows as live updates (see OngoingLiveUpdateApps). On by default.
+    fun isIslandCompatAppEnabled(packageName: String): Boolean = getBoolean(KEY_ISLAND_COMPAT_APP_PREFIX + packageName, true)
+    fun setIslandCompatAppEnabled(packageName: String, enabled: Boolean) = putBoolean(KEY_ISLAND_COMPAT_APP_PREFIX + packageName, enabled)
 
     fun applyHeadsUpSuppression(suppress: Boolean = isIslandEnabled() && isIslandSuppressSystemHeadsUpEnabled()) {
         val targetValue = if (suppress) 0 else 1

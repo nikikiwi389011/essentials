@@ -3638,6 +3638,7 @@
     <string name="island_live_updates_title">Live updates</string>
     <string name="island_live_updates_count_title">Live updates count</string>
     <string name="island_live_updates_expanded_title">Expanded live update</string>
+    <string name="island_compat_app_transit_desc">Shows GO trip guidance as a live update</string>
     <string name="island_secondary_bubbles_count_title">Secondary bubbles count</string>
     <string name="island_secondary_bubble_side_title">Secondary bubble placement</string>
     <string name="island_progress_open">Open</string>

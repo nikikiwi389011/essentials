@@ -1,5 +1,12 @@
 package com.sameerasw.essentials.island.plugins.progress
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.remember
+
 import com.sameerasw.essentials.island.ui.IslandSurfaceAccent
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
@@ -42,6 +49,7 @@ fun ProgressExpanded(
     accent: Color,
     hasProgress: Boolean = true,
     shortText: String? = null,
+    textBadge: Bitmap? = null,
     actions: List<NotificationActionItem>,
     onAction: (NotificationActionItem) -> Unit,
     onOpen: () -> Unit,
@@ -67,13 +75,30 @@ fun ProgressExpanded(
             )
             if (!text.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = text,
-                    style = IslandTextStyles.body.copy(color = islandTextColor(), fontSize = 15.sp, lineHeight = 20.sp),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // e.g. Transit's route-line badge before "in 12 minutes"
+                    textBadge?.let { badge ->
+                        val height = 22.dp
+                        Image(
+                            bitmap = remember(badge) { badge.asImageBitmap() },
+                            contentDescription = null,
+                            modifier = Modifier
+                                .height(height)
+                                .width(height * (badge.width.toFloat() / badge.height.coerceAtLeast(1))),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = text,
+                        style = IslandTextStyles.body.copy(color = islandTextColor(), fontSize = 15.sp, lineHeight = 20.sp),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
             val barModifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding)

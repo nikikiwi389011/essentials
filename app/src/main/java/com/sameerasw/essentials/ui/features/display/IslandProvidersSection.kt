@@ -30,6 +30,8 @@ import com.sameerasw.essentials.ui.core.cards.IconToggleItem
 import com.sameerasw.essentials.ui.core.containers.RoundedCardContainer
 import com.sameerasw.essentials.ui.features.display.sheets.IslandProviderPairingSheet
 import com.sameerasw.essentials.utils.HapticUtil
+import com.sameerasw.essentials.services.NotificationListener
+import com.sameerasw.essentials.utils.notification.OngoingLiveUpdateApps
 
 @Composable
 fun IslandProvidersSection(onChanged: () -> Unit = {}) {
@@ -43,6 +45,14 @@ fun IslandProvidersSection(onChanged: () -> Unit = {}) {
     }
     val providers = remember(refresh) { ProviderDiscovery.query(context) }
     val suggested = KnownProviders.all.filter { known -> providers.none { it.packageName == known.packageName } }
+    val settings = remember { SettingsRepository(context) }
+    // Only installed compatible apps are listed.
+    val compatible = remember(refresh) {
+        OngoingLiveUpdateApps.all.mapNotNull { app ->
+            val pm = context.packageManager
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(app.packageName, 0)).toString() }.getOrNull()?.let { app to it }
+        }
+    }
     var pending by remember { mutableStateOf<ProviderInfo?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -70,6 +80,22 @@ fun IslandProvidersSection(onChanged: () -> Unit = {}) {
                     onChanged()
                 },
                 onSettingsClick = { ProviderDiscovery.openSettings(context, provider) },
+            )
+        }
+        // Compatible apps: no Island SDK, but Island shows their ongoing notification as a live update.
+        compatible.forEach { (app, label) ->
+            IconToggleItem(
+                leadingIcon = ProviderAppIcon(app.packageName),
+                title = label,
+                description = stringResource(app.descriptionRes),
+                isChecked = remember(refresh, app.packageName) { settings.isIslandCompatAppEnabled(app.packageName) },
+                onCheckedChange = { checked ->
+                    HapticUtil.performVirtualKeyHaptic(view)
+                    settings.setIslandCompatAppEnabled(app.packageName, checked)
+                    NotificationListener.instance?.refreshProgressNow()
+                    refresh++
+                    onChanged()
+                },
             )
         }
         suggested.forEach { known ->

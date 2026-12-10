@@ -22,6 +22,7 @@ import com.sameerasw.essentials.utils.notification.NotificationRepostFilter
 import com.sameerasw.essentials.utils.chronometer.ChronometerRepository
 import com.sameerasw.essentials.utils.clock.ClockAlertRepository
 import com.sameerasw.essentials.utils.clock.SamsungClock
+import com.sameerasw.essentials.utils.notification.OngoingLiveUpdateApps
 import com.sameerasw.essentials.utils.call.CallNotificationParser
 import com.sameerasw.essentials.utils.call.CallStateRepository
 import android.app.Notification
@@ -413,6 +414,7 @@ class NotificationListener : NotificationListenerService() {
                 ?.forEach { ChronometerRepository.onPosted(applicationContext, it) }
             ClockAlertRepository.clear()
             initialNotifications?.filter { ClockAlertRepository.isCandidate(it) }?.forEach { ClockAlertRepository.onPosted(it) }
+            initialNotifications?.forEach { OngoingLiveUpdateApps.onPosted(applicationContext, it, SettingsRepository(applicationContext)) }
 
             // Initial discovery from active notifications
             initialNotifications?.forEach { sbn ->
@@ -1104,6 +1106,7 @@ class NotificationListener : NotificationListenerService() {
         if (CallNotificationParser.isCall(sbn)) CallStateRepository.onCallNotificationPosted(applicationContext, sbn)
         if (ChronometerRepository.isCandidate(sbn)) ChronometerRepository.onPosted(applicationContext, sbn)
         if (ClockAlertRepository.isCandidate(sbn)) ClockAlertRepository.onPosted(sbn)
+        OngoingLiveUpdateApps.onPosted(applicationContext, sbn, SettingsRepository(applicationContext))
         if (isOngoingScreenCaptureNotification(sbn)) {
             ScreenOffAccessibilityService.updateSmartPixelsState()
         }
@@ -1111,7 +1114,7 @@ class NotificationListener : NotificationListenerService() {
         if (!isRepost) WatchNotificationSyncManager.onNotificationPosted(applicationContext, sbn, isSilentNotification(sbn, rankingMap))
 
         val extras = sbn.notification.extras
-        if (extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE) || LiveUpdateSnoozer.isLiveUpdate(sbn))) {
+        if (extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE) || isLiveUpdateLike(sbn))) {
             scheduleProgressRefresh()
         } else if (sbn.isOngoing && isNavigationNotification(sbn)) {
             scheduleProgressRefresh()
@@ -1543,6 +1546,7 @@ class NotificationListener : NotificationListenerService() {
         CallStateRepository.onCallNotificationRemoved(sbn.key)
         ChronometerRepository.onRemoved(sbn.key)
         ClockAlertRepository.onRemoved(sbn.key)
+        OngoingLiveUpdateApps.onRemoved(sbn.key)
         unreadNotifications.remove(sbn.key)
         WatchNotificationSyncManager.onNotificationRemoved(applicationContext, sbn.key)
         lastCallVibrateTime.remove(sbn.key)
@@ -1925,7 +1929,7 @@ class NotificationListener : NotificationListenerService() {
         var bitmap: Bitmap? = null
         var iconIsGlyph = false
         // Live updates carry their own status bar glyph; prefer it over the large or app icon, like the system chip does.
-        if (LiveUpdateSnoozer.isLiveUpdate(sbn) || isFakeLiveUpdate(sbn)) {
+        if (isLiveUpdateLike(sbn) || isFakeLiveUpdate(sbn)) {
             try {
                 notif.smallIcon?.loadDrawable(this)?.let {
                     bitmap = AppUtil.drawableToBitmap(it)
@@ -1963,11 +1967,16 @@ class NotificationListener : NotificationListenerService() {
             icon = bitmap,
             postTime = postTime,
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            // Compatible apps (e.g. Transit GO) put the secondary line in subText.
+            text = (extras.getCharSequence(Notification.EXTRA_TEXT)
+                ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT).takeIf { OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext)) })?.toString(),
             iconIsGlyph = iconIsGlyph,
-            isSilent = !LiveUpdateSnoozer.isLiveUpdate(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
+            textBadge = OngoingLiveUpdateApps.badge(sbn.key),
+            isSilent = !isLiveUpdateLike(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
             hasProgress = hasProgress,
-            shortText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+            shortText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: OngoingLiveUpdateApps.compactLabel(extras.getCharSequence(Notification.EXTRA_TITLE), extras.getCharSequence(Notification.EXTRA_TEXT), extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+                    .takeIf { !hasProgress && OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext)) },
             appName = try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
             } catch (_: Exception) {
@@ -2203,8 +2212,12 @@ class NotificationListener : NotificationListenerService() {
 
     // A live update with no progress bar that isn't a running timer (those go to the Timer item).
     private fun isTextLiveUpdate(sbn: StatusBarNotification): Boolean =
-        (LiveUpdateSnoozer.isLiveUpdate(sbn) || isFakeLiveUpdate(sbn)) &&
+        (isLiveUpdateLike(sbn) || isFakeLiveUpdate(sbn)) &&
             ChronometerRepository.entries.value.none { it.key == sbn.key }
+
+    // A real live update, or an ongoing notification from an Island compatible app (e.g. Transit GO).
+    private fun isLiveUpdateLike(sbn: StatusBarNotification): Boolean =
+        LiveUpdateSnoozer.isLiveUpdate(sbn) || OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext))
 
     private fun isHandledAsProgress(sbn: StatusBarNotification): Boolean {
         if (!SettingsRepository(applicationContext).isIslandNotifKeepProgressEnabled()) return false

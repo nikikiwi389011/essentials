@@ -29,4 +29,6 @@ data class ProgressNotificationData(
     val isSilent: Boolean = false,
     // False for Android live updates (promoted ongoing) that carry only text, e.g. a focus timer or delivery status.
     val hasProgress: Boolean = true,
+    // Image shown before `text`, e.g. Transit's route-line badge.
+    val textBadge: Bitmap? = null,
 )
