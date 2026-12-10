@@ -60,6 +60,8 @@ class AlarmPlugin : BaseIslandPlugin() {
         SettingsRepository.KEY_ISLAND_ALARM_WINDOW_HOURS,
         SettingsRepository.KEY_ISLAND_ALARM_HIDE_TIME,
         SettingsRepository.KEY_ISLAND_ALARM_SHOW_REMAINING,
+        SettingsRepository.KEY_ISLAND_ALARM_FILTER_APPS,
+        SettingsRepository.KEY_ISLAND_ALARM_SELECTED_APPS,
         SettingsRepository.KEY_ISLAND_TIME_FORMAT,
         SettingsRepository.KEY_ISLAND_TIME_LEADING_ZERO,
         SettingsRepository.KEY_ISLAND_TIME_PERIOD,
@@ -80,7 +82,7 @@ class AlarmPlugin : BaseIslandPlugin() {
         alertObserver = ctx?.scope?.launch {
             ClockAlertRepository.alerts.collect { alerts ->
                 val next = alerts.maxByOrNull { it.postedAt }
-                val fresh = next != null && next.key != ringing?.key
+                val fresh = next != null && next.key != ringing?.key && settings.isIslandAlarmAppAllowed(next.packageName)
                 ringing = next
                 render()
                 if (fresh && settings.isIslandShowAlarmEnabled()) ctx?.let { it.request(PluginRequest.Expand(ITEM_KEY)) }
@@ -126,14 +128,15 @@ class AlarmPlugin : BaseIslandPlugin() {
             publish(null)
             return
         }
-        ringing?.let {
+        ringing?.takeIf { settings.isIslandAlarmAppAllowed(it.packageName) }?.let {
             publishRinging(it)
             return
         }
         val windowMs = settings.getIslandAlarmWindowHours() * HOUR_MS
         val info = NextAlarm.get(context)
         val now = System.currentTimeMillis()
-        if (info == null || info.triggerTime <= now) {
+        // Android only reports the single next alarm, so a filtered-out app hides the item until it fires.
+        if (info == null || info.triggerTime <= now || !settings.isIslandAlarmAppAllowed(info.showIntent?.creatorPackage)) {
             publish(null)
             return
         }

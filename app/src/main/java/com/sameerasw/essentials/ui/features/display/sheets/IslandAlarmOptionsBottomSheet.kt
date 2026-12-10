@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -25,6 +30,8 @@ import com.sameerasw.essentials.data.repository.SettingsRepository
 import com.sameerasw.essentials.translation.TranslatableText
 import com.sameerasw.essentials.ui.components.menus.SegmentedDropdownMenuItem
 import com.sameerasw.essentials.ui.core.cards.ConfigPickerItem
+import com.sameerasw.essentials.ui.core.cards.IconToggleItem
+import com.sameerasw.essentials.ui.core.sheets.AppSelectionSheet
 import com.sameerasw.essentials.ui.core.containers.RoundedCardContainer
 import com.sameerasw.essentials.ui.core.sheets.EssentialsBottomSheet
 import com.sameerasw.essentials.utils.HapticUtil
@@ -39,6 +46,8 @@ fun IslandAlarmOptionsBottomSheet(
     onDismissRequest: () -> Unit,
 ) {
     val view = LocalView.current
+    val context = LocalContext.current
+    var showAppSelectionSheet by remember { mutableStateOf(false) }
 
     EssentialsBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -90,7 +99,43 @@ fun IslandAlarmOptionsBottomSheet(
                 )
             }
 
+            RoundedCardContainer(
+                spacing = 2.dp,
+                cornerRadius = 24.dp,
+            ) {
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_apps_24,
+                    title = stringResource(R.string.island_timers_filter_apps_title),
+                    description = stringResource(R.string.island_alarm_filter_apps_desc),
+                    isChecked = viewModel.isIslandAlarmFilterApps.value,
+                    onCheckedChange = { checked ->
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        viewModel.setIslandAlarmFilterApps(checked)
+                    },
+                )
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_apps_24,
+                    title = stringResource(R.string.action_select_apps),
+                    showToggle = false,
+                    enabled = viewModel.isIslandAlarmFilterApps.value,
+                    onClick = {
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        showAppSelectionSheet = true
+                    },
+                )
+            }
+
             IslandVisibilityOptions("alarm")
         }
+    }
+
+    if (showAppSelectionSheet) {
+        AppSelectionSheet(
+            onDismissRequest = { showAppSelectionSheet = false },
+            onLoadApps = { viewModel.loadIslandAlarmSelectedApps(it) },
+            onSaveApps = { ctx, apps -> viewModel.saveIslandAlarmSelectedApps(ctx, apps) },
+            onAppToggle = { ctx, pkg, enabled -> viewModel.updateIslandAlarmAppEnabled(ctx, pkg, enabled) },
+            context = context,
+        )
     }
 }

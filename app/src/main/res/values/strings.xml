@@ -3545,6 +3545,7 @@
     <string name="island_caffeinate_show_time_title">Show time</string>
     <string name="island_timers_show_screen_recorder_title">Show screen recorder</string>
     <string name="island_timers_filter_apps_title">Filter for apps</string>
+    <string name="island_alarm_filter_apps_desc">Only show alarms set by the selected apps</string>
     <string name="island_reorder_title">Re-order</string>
     <string name="island_reorder_hide_line">Drag below to hide</string>
     <string name="island_show_network_title">Network</string>

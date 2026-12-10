@@ -839,6 +839,8 @@ class SettingsRepository(
         const val KEY_ISLAND_ALARM_WINDOW_HOURS = "island_alarm_window_hours"
         const val KEY_ISLAND_ALARM_HIDE_TIME = "island_alarm_hide_time"
         const val KEY_ISLAND_ALARM_SHOW_REMAINING = "island_alarm_show_remaining"
+        const val KEY_ISLAND_ALARM_FILTER_APPS = "island_alarm_filter_apps"
+        const val KEY_ISLAND_ALARM_SELECTED_APPS = "island_alarm_selected_apps"
         const val KEY_ISLAND_SHOW_TRAVEL = "island_show_travel"
         const val KEY_ISLAND_SHOW_CAFFEINATE = "island_show_caffeinate"
         const val KEY_ISLAND_CAFFEINATE_SHOW_TIME = "island_caffeinate_show_time"
@@ -4926,6 +4928,17 @@ class SettingsRepository(
     fun setIslandAlarmWindowHours(hours: Int) = putInt(KEY_ISLAND_ALARM_WINDOW_HOURS, hours)
 
     fun isIslandAlarmShowRemainingEnabled(): Boolean = getBoolean(KEY_ISLAND_ALARM_SHOW_REMAINING, false)
+    fun isIslandAlarmFilterAppsEnabled(): Boolean = getBoolean(KEY_ISLAND_ALARM_FILTER_APPS, false)
+    fun setIslandAlarmFilterAppsEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_ALARM_FILTER_APPS, enabled)
+    fun loadIslandAlarmSelectedApps() = loadAppSelection(KEY_ISLAND_ALARM_SELECTED_APPS)
+    fun saveIslandAlarmSelectedApps(apps: List<AppSelection>) = saveAppSelection(KEY_ISLAND_ALARM_SELECTED_APPS, apps)
+    fun updateIslandAlarmAppSelection(packageName: String, enabled: Boolean) = updateAppSelection(KEY_ISLAND_ALARM_SELECTED_APPS, packageName, enabled)
+
+    /** Whether alarms from [packageName] may show in the Island. Unknown sources are always allowed. */
+    fun isIslandAlarmAppAllowed(packageName: String?): Boolean {
+        if (packageName == null || !isIslandAlarmFilterAppsEnabled()) return true
+        return loadIslandAlarmSelectedApps().any { it.packageName == packageName && it.isEnabled }
+    }
     fun setIslandAlarmShowRemainingEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_ALARM_SHOW_REMAINING, enabled)
 
     fun isIslandShowTravelEnabled(): Boolean = getBoolean(KEY_ISLAND_SHOW_TRAVEL, true)

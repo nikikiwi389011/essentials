@@ -292,6 +292,7 @@ class MainViewModel : ViewModel() {
     val isIslandShowTimers = mutableStateOf(true)
     val isIslandTimersShowScreenRecorder = mutableStateOf(true)
     val isIslandTimersFilterApps = mutableStateOf(false)
+    val isIslandAlarmFilterApps = mutableStateOf(false)
     val isIslandShowNetwork = mutableStateOf(true)
     val isIslandShowSignal = mutableStateOf(false)
     val isIslandShowSoundMode = mutableStateOf(true)
@@ -2699,6 +2700,7 @@ class MainViewModel : ViewModel() {
         isIslandShowTimers.value = settingsRepository.isIslandShowTimersEnabled()
         isIslandTimersShowScreenRecorder.value = settingsRepository.isIslandTimersShowScreenRecorderEnabled()
         isIslandTimersFilterApps.value = settingsRepository.isIslandTimersFilterAppsEnabled()
+        isIslandAlarmFilterApps.value = settingsRepository.isIslandAlarmFilterAppsEnabled()
         isIslandShowNetwork.value = settingsRepository.isIslandShowNetworkEnabled()
         isIslandShowSignal.value = settingsRepository.isIslandShowSignalEnabled()
         isIslandShowSoundMode.value = settingsRepository.isIslandShowSoundModeEnabled()
@@ -6259,6 +6261,21 @@ class MainViewModel : ViewModel() {
 
     fun updateIslandTimersAppEnabled(context: Context, packageName: String, enabled: Boolean) {
         settingsRepository.updateIslandTimersAppSelection(packageName, enabled)
+    }
+
+    fun setIslandAlarmFilterApps(enabled: Boolean) {
+        isIslandAlarmFilterApps.value = enabled
+        settingsRepository.setIslandAlarmFilterAppsEnabled(enabled)
+    }
+
+    fun loadIslandAlarmSelectedApps(context: Context): List<AppSelection> = settingsRepository.loadIslandAlarmSelectedApps()
+
+    fun saveIslandAlarmSelectedApps(context: Context, apps: List<AppSelection>) {
+        settingsRepository.saveIslandAlarmSelectedApps(apps)
+    }
+
+    fun updateIslandAlarmAppEnabled(context: Context, packageName: String, enabled: Boolean) {
+        settingsRepository.updateIslandAlarmAppSelection(packageName, enabled)
     }
 
     fun setIslandShowCalls(enabled: Boolean) {
