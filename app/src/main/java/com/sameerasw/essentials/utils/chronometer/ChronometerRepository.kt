@@ -100,6 +100,24 @@ object ChronometerRepository {
         return TimeMetric(metric.getString(KEY_LABEL), value.getBoolean(KEY_METRIC_COUNT_DOWN), zeroEpoch, paused)
     }
 
+    /**
+     * The clock of a notification that also has a progress bar (a workout, an ETA countdown), from the
+     * standard chronometer extras or a time metric. Those stay live updates, and show this time too.
+     */
+    fun liveTimerOf(n: Notification): com.sameerasw.essentials.utils.notification.LiveTimer? {
+        val extras = n.extras ?: return null
+        timeMetric(extras)?.let { m ->
+            val zero = m.zeroEpochMillis
+            return when {
+                zero != null && m.pausedMillis == null ->
+                    com.sameerasw.essentials.utils.notification.LiveTimer(m.countDown, zero, running = true)
+                else -> com.sameerasw.essentials.utils.notification.LiveTimer(m.countDown, zero ?: 0L, running = false, frozenMillis = m.pausedMillis ?: 0L)
+            }
+        }
+        if (!extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.`when` <= 0L) return null
+        return com.sameerasw.essentials.utils.notification.LiveTimer(extras.getBoolean(EXTRA_COUNT_DOWN), n.`when`, running = true)
+    }
+
     private val _entries = MutableStateFlow<List<ChronometerEntry>>(emptyList())
     val entries: StateFlow<List<ChronometerEntry>> = _entries.asStateFlow()
 
@@ -304,7 +322,35 @@ object ChronometerRepository {
     }
 
     @Synchronized
-    fun onRemoved(key: String) = remove(key)
+    fun onRemoved(key: String) {
+        nowBarTimers.remove(key)
+        remove(key)
+    }
+
+    // Live counters of Samsung Now Bar notifications (e.g. Voice Recorder), by notification key. Their time
+    // exists only in a chronometer RemoteViews, which can only be inflated on the main thread.
+    private val nowBarTimers = java.util.concurrent.ConcurrentHashMap<String, com.sameerasw.essentials.utils.notification.LiveTimer>()
+
+    /** Reads a Now Bar notification's live counter when it's posted. Main thread only. */
+    fun captureNowBarTimer(context: Context, sbn: StatusBarNotification) {
+        val view = inflateRemote(context, SamsungClock.chronometerRemoteView(sbn.notification.extras ?: return))
+        val clock = view?.let { findChronometer(it) }
+        if (clock == null) {
+            nowBarTimers.remove(sbn.key)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val base = now + (clock.base - SystemClock.elapsedRealtime())
+        val running = chronometerStarted(clock) ?: true
+        nowBarTimers[sbn.key] = com.sameerasw.essentials.utils.notification.LiveTimer(
+            countDown = clock.isCountDown,
+            base = base,
+            running = running,
+            frozenMillis = if (running) 0L else parseClockText(clock.text) ?: abs(now - base),
+        )
+    }
+
+    fun nowBarTimer(key: String): com.sameerasw.essentials.utils.notification.LiveTimer? = nowBarTimers[key]
 
     @Synchronized
     fun clear() {

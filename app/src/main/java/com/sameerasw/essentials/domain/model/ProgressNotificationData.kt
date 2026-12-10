@@ -35,4 +35,15 @@ data class ProgressNotificationData(
     val titleIcon: Bitmap? = null,
     // The notification's own expanded layout, shown as-is in the expanded island (e.g. Transit).
     val expandedView: android.widget.RemoteViews? = null,
+    // A clock shown with the progress bar, e.g. a workout's elapsed time or an ETA countdown.
+    val timer: com.sameerasw.essentials.utils.notification.LiveTimer? = null,
+    // Android 16 segmented progress: coloured parts and milestone points, as fractions of the bar.
+    val segments: List<com.sameerasw.essentials.utils.notification.ProgressSegment> = emptyList(),
+    val points: List<com.sameerasw.essentials.utils.notification.ProgressPoint> = emptyList(),
+    val trackerIcon: Bitmap? = null,
+    // A number value (score, distance, price) from MetricStyle.
+    val metric: com.sameerasw.essentials.utils.notification.LiveMetric? = null,
+    // Fallbacks for the compact text when a text-only live update sets no short text.
+    val whenMillis: Long = 0L,
+    val showWhen: Boolean = false,
 )

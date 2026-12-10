@@ -18,6 +18,10 @@ class FakeLiveUpdatesReceiver : BroadcastReceiver() {
             stop(app)
             return
         }
+        intent.getStringExtra("kind")?.let {
+            postKind(app, it)
+            return
+        }
         start(app, intent.getIntExtra("count", 3).coerceIn(1, 10), intent.getLongExtra("duration", 20_000L))
     }
 
@@ -62,6 +66,62 @@ class FakeLiveUpdatesReceiver : BroadcastReceiver() {
             running?.let(handler::removeCallbacks)
             running = null
             repeat(maxOf(posted, 10)) { manager(context).cancel(NotificationListener.FAKE_LIVE_UPDATE_TAG, it) }
+        }
+
+        /**
+         * One static example of each live update shape the Island reads (adb shell am broadcast -a
+         * com.sameerasw.essentials.FAKE_LIVE_UPDATES --es kind <kind>): segmented, timer, metric, text, nowbar.
+         */
+        fun postKind(context: Context, kind: String) {
+            manager(context).createNotificationChannel(NotificationChannel(CHANNEL, "Fake live updates", NotificationManager.IMPORTANCE_LOW))
+            val b = Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.rounded_apps_24)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+            when (kind) {
+                "segmented" -> {
+                    b.setContentTitle("Driver on the way").setContentText("Arriving at 3:42 PM")
+                    if (android.os.Build.VERSION.SDK_INT >= 36) {
+                        b.setStyle(
+                            Notification.ProgressStyle()
+                                .setProgressSegments(listOf(
+                                    Notification.ProgressStyle.Segment(30).setColor(0xFF34A853.toInt()),
+                                    Notification.ProgressStyle.Segment(50).setColor(0xFFFBBC04.toInt()),
+                                    Notification.ProgressStyle.Segment(20).setColor(0xFF4285F4.toInt()),
+                                ))
+                                .setProgressPoints(listOf(Notification.ProgressStyle.Point(30), Notification.ProgressStyle.Point(80)))
+                                .setProgress(55),
+                        )
+                    }
+                }
+                "timer" -> b.setContentTitle("Outdoor run").setContentText("4.2 km")
+                    .setProgress(100, 42, false)
+                    .setUsesChronometer(true).setShowWhen(true).setWhen(System.currentTimeMillis() - 754_000L)
+                "metric" -> {
+                    b.setContentTitle("Lakers vs Celtics").setContentText("3rd quarter")
+                    if (android.os.Build.VERSION.SDK_INT >= 37) {
+                        b.setStyle(
+                            Notification.MetricStyle()
+                                .addMetric(Notification.Metric(Notification.Metric.FixedText("88–84"), "Score"))
+                                .setCriticalMetric(0),
+                        )
+                    }
+                }
+                "text" -> b.setContentTitle("Order on its way").setContentText("Your driver is picking up your order")
+                    .setShowWhen(true).setWhen(System.currentTimeMillis() + 17 * 60_000L)
+                "nowbar" -> {
+                    b.setContentTitle("Recording").setContentText("Voice memo")
+                    b.addExtras(android.os.Bundle().apply {
+                        putInt("android.ongoingActivityNoti.style", 1)
+                        putString("android.ongoingActivityNoti.primaryInfo", "Recording")
+                        putString("android.ongoingActivityNoti.secondaryInfo", "Voice memo 3")
+                        putString("android.ongoingActivityNoti.chipExpandedText", "02:14")
+                    })
+                }
+                else -> return
+            }
+            manager(context).notify(NotificationListener.FAKE_LIVE_UPDATE_TAG, 20 + kind.hashCode().mod(10), b.build())
+            posted = maxOf(posted, 30)
         }
 
         private fun post(context: Context, id: Int, pct: Int, indeterminate: Boolean) {

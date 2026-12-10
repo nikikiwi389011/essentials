@@ -23,6 +23,8 @@ import com.sameerasw.essentials.utils.chronometer.ChronometerRepository
 import com.sameerasw.essentials.utils.clock.ClockAlertRepository
 import com.sameerasw.essentials.utils.clock.SamsungClock
 import com.sameerasw.essentials.utils.notification.OngoingLiveUpdateApps
+import com.sameerasw.essentials.utils.notification.LiveUpdateDetails
+import com.sameerasw.essentials.utils.notification.NowBar
 import com.sameerasw.essentials.utils.call.CallNotificationParser
 import com.sameerasw.essentials.utils.call.CallStateRepository
 import android.app.Notification
@@ -412,6 +414,8 @@ class NotificationListener : NotificationListenerService() {
             ChronometerRepository.clear()
             initialNotifications?.filter { it.packageName != packageName && ChronometerRepository.isCandidate(it) }
                 ?.forEach { ChronometerRepository.onPosted(applicationContext, it) }
+            // Now Bar counters (e.g. a recording already running) aren't reposted on their own.
+            initialNotifications?.filter { NowBar.matches(it) }?.forEach { ChronometerRepository.captureNowBarTimer(applicationContext, it) }
             ClockAlertRepository.clear()
             initialNotifications?.filter { ClockAlertRepository.isCandidate(it) }?.forEach { ClockAlertRepository.onPosted(it) }
             initialNotifications?.forEach { OngoingLiveUpdateApps.onPosted(applicationContext, it, SettingsRepository(applicationContext)) }
@@ -1107,6 +1111,7 @@ class NotificationListener : NotificationListenerService() {
         if (ChronometerRepository.isCandidate(sbn)) ChronometerRepository.onPosted(applicationContext, sbn)
         if (ClockAlertRepository.isCandidate(sbn)) ClockAlertRepository.onPosted(sbn)
         OngoingLiveUpdateApps.onPosted(applicationContext, sbn, SettingsRepository(applicationContext))
+        if (NowBar.matches(sbn)) ChronometerRepository.captureNowBarTimer(applicationContext, sbn)
         if (isOngoingScreenCaptureNotification(sbn)) {
             ScreenOffAccessibilityService.updateSmartPixelsState()
         }
@@ -1114,7 +1119,8 @@ class NotificationListener : NotificationListenerService() {
         if (!isRepost) WatchNotificationSyncManager.onNotificationPosted(applicationContext, sbn, isSilentNotification(sbn, rankingMap))
 
         val extras = sbn.notification.extras
-        if (extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE) || isLiveUpdateLike(sbn))) {
+        if (extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE) ||
+                LiveUpdateDetails.isProgressStyle(sbn.notification) || isLiveUpdateLike(sbn))) {
             scheduleProgressRefresh()
         } else if (sbn.isOngoing && isNavigationNotification(sbn)) {
             scheduleProgressRefresh()
@@ -1911,11 +1917,22 @@ class NotificationListener : NotificationListenerService() {
     fun extractProgressNotification(sbn: StatusBarNotification): ProgressNotificationData? {
         val notif = sbn.notification ?: return null
         val extras = notif.extras ?: return null
-        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-        val current = extras.getInt(Notification.EXTRA_PROGRESS, 0)
-        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val segmented = LiveUpdateDetails.segmentedProgress(this, notif)
+        // Samsung Now Bar apps can put their progress in the ongoing activity extras only.
+        val nowBarProgress = if (NowBar.matches(sbn)) NowBar.progress(extras) else null
+        var max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        var current = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        var indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        if (segmented != null && (segmented.max > 0 || segmented.indeterminate)) {
+            max = segmented.max
+            current = segmented.progress
+            indeterminate = segmented.indeterminate
+        } else if (max <= 0 && !indeterminate && nowBarProgress != null) {
+            current = nowBarProgress.first
+            max = nowBarProgress.second
+        }
 
-        val hasProgress = max > 0 || (indeterminate && extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        val hasProgress = max > 0 || (indeterminate && (segmented != null || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE)))
         // Android live updates don't need a progress bar (e.g. a focus timer or delivery status); show them anyway,
         // unless they're a running timer/stopwatch, which the Timer item already shows.
         if (!hasProgress && !isTextLiveUpdate(sbn)) return null
@@ -1931,7 +1948,7 @@ class NotificationListener : NotificationListenerService() {
         // Live updates carry their own status bar glyph; prefer it over the large or app icon, like the system chip does.
         if (isLiveUpdateLike(sbn) || isFakeLiveUpdate(sbn)) {
             try {
-                notif.smallIcon?.loadDrawable(this)?.let {
+                (NowBar.chipIcon(extras).takeIf { NowBar.matches(sbn) } ?: notif.smallIcon)?.loadDrawable(this)?.let {
                     bitmap = AppUtil.drawableToBitmap(it)
                     iconIsGlyph = true
                 }
@@ -1958,6 +1975,10 @@ class NotificationListener : NotificationListenerService() {
         }
 
         val postTime = if (sbn.postTime > 0) sbn.postTime else notif.`when`
+        val nowBar = NowBar.matches(sbn)
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() }
+            ?: if (nowBar) NowBar.primary(extras) else null
+        val compat = OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext))
 
         return ProgressNotificationData(
             key = sbn.key,
@@ -1966,10 +1987,13 @@ class NotificationListener : NotificationListenerService() {
             isIndeterminate = indeterminate,
             icon = bitmap,
             postTime = postTime,
-            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            // Compatible apps (e.g. Transit GO) put the secondary line in subText.
-            text = (extras.getCharSequence(Notification.EXTRA_TEXT)
-                ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT).takeIf { OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext)) })?.toString(),
+            title = title,
+            // Compatible apps (e.g. Transit GO) put the secondary line in subText; Now Bar apps may only fill their own fields.
+            text = (extras.getCharSequence(Notification.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+                // Samsung Health repeats the chip time ("00:14") as its text; its details are in secondary info.
+                ?.takeIf { !nowBar || it.toString().trim() != NowBar.chipText(extras) || NowBar.secondary(extras) == null }
+                ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT).takeIf { compat })?.toString()
+                ?: if (nowBar) NowBar.secondary(extras) else null,
             iconIsGlyph = iconIsGlyph,
             textBadge = OngoingLiveUpdateApps.badge(sbn.key),
             titleIcon = OngoingLiveUpdateApps.titleIcon(sbn.key),
@@ -1977,8 +2001,21 @@ class NotificationListener : NotificationListenerService() {
             isSilent = !isLiveUpdateLike(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
             hasProgress = hasProgress,
             shortText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (if (nowBar) NowBar.chipText(extras) else null)
+                // A text-only live update with no short text: a duration from its own text ("12 minutes" -> "12 min").
                 ?: OngoingLiveUpdateApps.compactLabel(extras.getCharSequence(Notification.EXTRA_TITLE), extras.getCharSequence(Notification.EXTRA_TEXT), extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
-                    .takeIf { !hasProgress && OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext)) },
+                    .takeIf { !hasProgress },
+            // A Now Bar counter (e.g. a recording's length) shows with or without a progress bar.
+            timer = (if (nowBar) ChronometerRepository.nowBarTimer(sbn.key) else null)
+                ?: ChronometerRepository.liveTimerOf(notif).takeIf { hasProgress },
+            segments = segmented?.segments.orEmpty(),
+            points = segmented?.points.orEmpty(),
+            trackerIcon = segmented?.trackerIcon?.let { icon ->
+                try { icon.loadDrawable(this)?.let { AppUtil.drawableToBitmap(it) } } catch (_: Exception) { null }
+            },
+            metric = LiveUpdateDetails.metric(this, notif),
+            whenMillis = notif.`when`,
+            showWhen = extras.getBoolean(Notification.EXTRA_SHOW_WHEN, false),
             appName = try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
             } catch (_: Exception) {
@@ -2217,16 +2254,33 @@ class NotificationListener : NotificationListenerService() {
         (isLiveUpdateLike(sbn) || isFakeLiveUpdate(sbn)) &&
             ChronometerRepository.entries.value.none { it.key == sbn.key }
 
-    // A real live update, or an ongoing notification from an Island compatible app (e.g. Transit GO).
-    private fun isLiveUpdateLike(sbn: StatusBarNotification): Boolean =
-        LiveUpdateSnoozer.isLiveUpdate(sbn) || OngoingLiveUpdateApps.matches(sbn, SettingsRepository(applicationContext))
+    // A real live update, a Samsung Now Bar notification, an ongoing number value (MetricStyle), an ongoing
+    // notification from an Island compatible app (e.g. Transit GO), or one from an app the user opted in.
+    private fun isLiveUpdateLike(sbn: StatusBarNotification): Boolean {
+        if (LiveUpdateSnoozer.isLiveUpdate(sbn) || NowBar.matches(sbn)) return true
+        if (sbn.isOngoing && sbn.notification?.let(LiveUpdateDetails::isMetricStyle) == true) return true
+        val settings = SettingsRepository(applicationContext)
+        return OngoingLiveUpdateApps.matches(sbn, settings) || isOptedInOngoing(sbn, settings)
+    }
+
+    // A plain ongoing notification from an app picked under Live Updates > Other ongoing notifications.
+    // Compatible apps (Transit) keep their own handling; media, calls and group summaries never count.
+    private fun isOptedInOngoing(sbn: StatusBarNotification, settings: SettingsRepository): Boolean {
+        if (!sbn.isOngoing || sbn.packageName == packageName) return false
+        if (OngoingLiveUpdateApps.all.any { it.packageName == sbn.packageName }) return false
+        val n = sbn.notification ?: return false
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) return false
+        if (CallNotificationParser.isCall(sbn)) return false
+        return settings.isIslandOngoingAppAllowed(sbn.packageName)
+    }
 
     private fun isHandledAsProgress(sbn: StatusBarNotification): Boolean {
         if (!SettingsRepository(applicationContext).isIslandNotifKeepProgressEnabled()) return false
         if (isTextLiveUpdate(sbn)) return true
         val extras = sbn.notification?.extras ?: return false
         return extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
-            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ||
+            LiveUpdateDetails.isProgressStyle(sbn.notification)
     }
 
     fun hubAlertsAsync(onResult: (List<ActiveNotificationAlert>) -> Unit) {

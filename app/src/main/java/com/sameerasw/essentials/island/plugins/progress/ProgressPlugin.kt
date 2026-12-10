@@ -68,6 +68,11 @@ import com.sameerasw.essentials.island.plugins.sendPendingIntent
 import com.sameerasw.essentials.island.ui.IslandHaptics
 import com.sameerasw.essentials.island.ui.IslandMotion
 import com.sameerasw.essentials.services.NotificationListener
+import com.sameerasw.essentials.utils.notification.LiveUpdateDetails
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class ProgressPlugin : BaseIslandPlugin() {
     override val id = "progress"
@@ -76,7 +81,13 @@ class ProgressPlugin : BaseIslandPlugin() {
         SettingsRepository.KEY_ISLAND_NOTIF_KEEP_PROGRESS,
         SettingsRepository.KEY_ISLAND_NOTIF_SKIP_SILENT,
         SettingsRepository.KEY_ISLAND_LIVE_UPDATES_COUNT,
+        SettingsRepository.KEY_ISLAND_ONGOING_APPS,
+        SettingsRepository.KEY_ISLAND_ONGOING_SELECTED_APPS,
     )
+
+    // Re-renders while a live update shows a running clock (every second) or a "when" countdown (every 30 s).
+    private var ticker: Job? = null
+    private var tickInterval: Long? = null
 
     private var all: List<ProgressNotificationData> = emptyList()
     private val icons = HashMap<String, Pair<Bitmap?, ImageBitmap?>>()
@@ -96,6 +107,9 @@ class ProgressPlugin : BaseIslandPlugin() {
 
     override fun onStop() {
         NotificationListener.removeProgressNotificationListener(listener)
+        ticker?.cancel()
+        ticker = null
+        tickInterval = null
         all = emptyList()
         icons.clear()
         order.clear()
@@ -104,6 +118,8 @@ class ProgressPlugin : BaseIslandPlugin() {
     override fun refresh() {
         ctx ?: return
         update(NotificationListener.getProgressNotifications())
+        // Which ongoing notifications count may have changed (Other ongoing notifications): read them again.
+        NotificationListener.instance?.refreshProgressNow()
     }
 
     private fun update(incoming: List<ProgressNotificationData>) {
@@ -127,11 +143,35 @@ class ProgressPlugin : BaseIslandPlugin() {
 
     private fun render() {
         if (ctx == null || all.isEmpty() || !settings.isIslandNotifKeepProgressEnabled()) {
+            ticker?.cancel()
+            ticker = null
+            tickInterval = null
             publish(null)
             return
         }
         // Each live update is its own pill item (icon + text preview), like alarms and timers.
-        publish(all.take(settings.getIslandLiveUpdatesCount()).mapIndexed { index, d -> itemFor(d, index) })
+        val shown = all.take(settings.getIslandLiveUpdatesCount())
+        publish(shown.mapIndexed { index, d -> itemFor(d, index) })
+        scheduleTick(shown)
+    }
+
+    private fun scheduleTick(shown: List<ProgressNotificationData>) {
+        val interval = when {
+            shown.any { it.timer?.running == true && it.shortText == null } -> 1000L
+            shown.any { countdownText(it) != null } -> 30_000L
+            else -> null
+        }
+        if (interval == tickInterval && (interval == null || ticker?.isActive == true)) return
+        ticker?.cancel()
+        tickInterval = interval
+        ticker = interval?.let {
+            ctx?.scope?.launch {
+                while (isActive) {
+                    delay(it - System.currentTimeMillis() % it + 2L)
+                    render()
+                }
+            }
+        }
     }
 
     private fun itemFor(d: ProgressNotificationData, index: Int): IslandItem {
@@ -177,7 +217,11 @@ class ProgressPlugin : BaseIslandPlugin() {
                     indeterminate = indeterminate,
                     accent = islandAccent(),
                     hasProgress = d.hasProgress,
-                    shortText = d.shortText,
+                    shortText = d.shortText ?: d.timer?.format() ?: d.metric?.value ?: countdownText(d),
+                    metricLabel = d.metric?.label,
+                    segments = d.segments,
+                    points = d.points,
+                    trackerIcon = d.trackerIcon,
                     textBadge = d.textBadge,
                     titleIcon = d.titleIcon,
                     expandedView = d.expandedView,
@@ -195,9 +239,31 @@ class ProgressPlugin : BaseIslandPlugin() {
         )
     }
 
-    /** The short text shown next to the icon: the app's status chip text, else the percentage. */
+    /**
+     * The short text shown next to the icon: the app's status chip text, else its running clock, its number
+     * value, the percentage, or for a text-only update the countdown to its time and then its title.
+     */
     private fun previewText(d: ProgressNotificationData): String? =
-        (d.shortText ?: if (d.hasProgress && !d.isIndeterminate) "${d.progress.toInt()}%" else null)?.take(PREVIEW_MAX_CHARS)
+        (d.shortText
+            ?: d.timer?.format()
+            ?: d.metric?.value
+            ?: (if (d.hasProgress && !d.isIndeterminate) "${d.progress.toInt()}%" else null)
+            ?: countdownText(d)
+            ?: d.title?.takeIf { !d.hasProgress }?.let(::shorten))
+            ?.take(PREVIEW_MAX_CHARS)
+
+    private fun countdownText(d: ProgressNotificationData): String? =
+        if (d.hasProgress || d.shortText != null || d.metric != null || !d.showWhen) null
+        else LiveUpdateDetails.whenCountdown(d.whenMillis, true)
+
+    /** Whole words that fit the compact cell, so "Delivery arriving soon" reads "Delivery…", not "Delivery ". */
+    private fun shorten(text: String): String {
+        val trimmed = text.trim()
+        if (trimmed.length <= PREVIEW_MAX_CHARS) return trimmed
+        val cut = trimmed.take(PREVIEW_MAX_CHARS - 1)
+        val word = cut.substringBeforeLast(' ', cut).trimEnd()
+        return "$word…"
+    }
 
     private fun itemKey(d: ProgressNotificationData) = "$ITEM_KEY:${d.key}"
 

@@ -24,6 +24,7 @@ import com.sameerasw.essentials.translation.TranslatableText
 import com.sameerasw.essentials.ui.core.cards.IconToggleItem
 import com.sameerasw.essentials.ui.core.containers.RoundedCardContainer
 import com.sameerasw.essentials.ui.core.pickers.SegmentedPicker
+import com.sameerasw.essentials.ui.core.sheets.AppSelectionSheet
 import com.sameerasw.essentials.ui.core.sheets.EssentialsBottomSheet
 import com.sameerasw.essentials.utils.HapticUtil
 
@@ -34,6 +35,8 @@ fun IslandLiveUpdatesOptionsBottomSheet(onDismissRequest: () -> Unit) {
     val view = LocalView.current
     val settings = remember { SettingsRepository(context) }
     var count by remember { mutableIntStateOf(settings.getIslandLiveUpdatesCount()) }
+    var ongoingApps by remember { mutableStateOf(settings.isIslandOngoingAppsEnabled()) }
+    var showAppSelectionSheet by remember { mutableStateOf(false) }
 
     EssentialsBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -78,7 +81,43 @@ fun IslandLiveUpdatesOptionsBottomSheet(onDismissRequest: () -> Unit) {
                 }
 
             }
+
+            RoundedCardContainer(spacing = 2.dp, cornerRadius = 24.dp) {
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_apps_24,
+                    title = stringResource(R.string.island_ongoing_apps_title),
+                    description = stringResource(R.string.island_ongoing_apps_desc),
+                    isChecked = ongoingApps,
+                    onCheckedChange = { checked ->
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        ongoingApps = checked
+                        settings.setIslandOngoingAppsEnabled(checked)
+                    },
+                )
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_apps_24,
+                    title = stringResource(R.string.action_select_apps),
+                    showToggle = false,
+                    enabled = ongoingApps,
+                    onClick = {
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        showAppSelectionSheet = true
+                    },
+                )
+            }
             IslandVisibilityOptions("live_updates")
         }
+    }
+
+    if (showAppSelectionSheet) {
+        AppSelectionSheet(
+            onDismissRequest = { showAppSelectionSheet = false },
+            onLoadApps = { settings.loadIslandOngoingSelectedApps() },
+            onSaveApps = { _, apps -> settings.saveIslandOngoingSelectedApps(apps) },
+            onAppToggle = { _, pkg, enabled -> settings.updateIslandOngoingAppSelection(pkg, enabled) },
+            // Compatible apps (e.g. Transit) already have their own handling under Island apps.
+            excludePackages = com.sameerasw.essentials.utils.notification.OngoingLiveUpdateApps.all.map { it.packageName },
+            context = context,
+        )
     }
 }

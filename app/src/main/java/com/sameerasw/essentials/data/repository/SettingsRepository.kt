@@ -843,6 +843,9 @@ class SettingsRepository(
         const val KEY_ISLAND_ALARM_SHOW_REMAINING = "island_alarm_show_remaining"
         const val KEY_ISLAND_ALARM_FILTER_APPS = "island_alarm_filter_apps"
         const val KEY_ISLAND_ALARM_SELECTED_APPS = "island_alarm_selected_apps"
+        // Plain ongoing notifications (no live update flag, no progress bar) from selected apps, shown as live updates.
+        const val KEY_ISLAND_ONGOING_APPS = "island_ongoing_apps"
+        const val KEY_ISLAND_ONGOING_SELECTED_APPS = "island_ongoing_selected_apps"
         const val KEY_ISLAND_SHOW_TRAVEL = "island_show_travel"
         const val KEY_ISLAND_SHOW_CAFFEINATE = "island_show_caffeinate"
         const val KEY_ISLAND_CAFFEINATE_SHOW_TIME = "island_caffeinate_show_time"
@@ -4936,6 +4939,16 @@ class SettingsRepository(
     fun loadIslandAlarmSelectedApps() = loadAppSelection(KEY_ISLAND_ALARM_SELECTED_APPS)
     fun saveIslandAlarmSelectedApps(apps: List<AppSelection>) = saveAppSelection(KEY_ISLAND_ALARM_SELECTED_APPS, apps)
     fun updateIslandAlarmAppSelection(packageName: String, enabled: Boolean) = updateAppSelection(KEY_ISLAND_ALARM_SELECTED_APPS, packageName, enabled)
+
+    fun isIslandOngoingAppsEnabled(): Boolean = getBoolean(KEY_ISLAND_ONGOING_APPS, false)
+    fun setIslandOngoingAppsEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_ONGOING_APPS, enabled)
+    fun loadIslandOngoingSelectedApps() = loadAppSelection(KEY_ISLAND_ONGOING_SELECTED_APPS)
+    fun saveIslandOngoingSelectedApps(apps: List<AppSelection>) = saveAppSelection(KEY_ISLAND_ONGOING_SELECTED_APPS, apps)
+    fun updateIslandOngoingAppSelection(packageName: String, enabled: Boolean) = updateAppSelection(KEY_ISLAND_ONGOING_SELECTED_APPS, packageName, enabled)
+
+    /** Whether [packageName]'s plain ongoing notifications show as live updates: off unless turned on for that app. */
+    fun isIslandOngoingAppAllowed(packageName: String): Boolean =
+        isIslandOngoingAppsEnabled() && loadIslandOngoingSelectedApps().any { it.packageName == packageName && it.isEnabled }
 
     /** Whether alarms from [packageName] may show in the Island. Unknown sources are always allowed. */
     fun isIslandAlarmAppAllowed(packageName: String?): Boolean {

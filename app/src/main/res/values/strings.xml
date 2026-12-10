@@ -3641,6 +3641,8 @@
     <string name="island_notif_keep_progress_title">Keep progress notifications</string>
     <string name="island_live_updates_title">Live updates</string>
     <string name="island_live_updates_count_title">Live updates count</string>
+    <string name="island_ongoing_apps_title">Other ongoing notifications</string>
+    <string name="island_ongoing_apps_desc">Show ongoing notifications from the selected apps as live updates, even when they aren\'t marked as one</string>
     <string name="island_live_updates_expanded_title">Expanded live update</string>
     <string name="island_compat_app_transit_desc">Shows GO trip guidance as a live update</string>
     <string name="island_secondary_bubbles_count_title">Secondary bubbles count</string>

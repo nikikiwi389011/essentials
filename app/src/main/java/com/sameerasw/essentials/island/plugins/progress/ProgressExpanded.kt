@@ -40,6 +40,8 @@ import com.sameerasw.essentials.island.ui.components.ConnectedItem
 import com.sameerasw.essentials.island.ui.components.ConnectedTextLabel
 import com.sameerasw.essentials.island.ui.components.IslandBitmap
 import com.sameerasw.essentials.island.ui.components.MarqueeText
+import com.sameerasw.essentials.utils.notification.ProgressPoint
+import com.sameerasw.essentials.utils.notification.ProgressSegment
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -53,6 +55,10 @@ fun ProgressExpanded(
     accent: Color,
     hasProgress: Boolean = true,
     shortText: String? = null,
+    metricLabel: String? = null,
+    segments: List<ProgressSegment> = emptyList(),
+    points: List<ProgressPoint> = emptyList(),
+    trackerIcon: Bitmap? = null,
     textBadge: Bitmap? = null,
     titleIcon: Bitmap? = null,
     expandedView: RemoteViews? = null,
@@ -86,9 +92,15 @@ fun ProgressExpanded(
                     IslandBitmap(icon, spec.cellSize, fallbackRes = R.drawable.rounded_downloading_24, tint = if (iconIsGlyph) accent else null)
                 },
                 end = {
-                    when {
-                        !hasProgress -> shortText?.let { Text(it, style = IslandTextStyles.body.copy(color = islandTextColor())) }
-                        !indeterminate -> Text("${(progress * 100).toInt()}%", style = IslandTextStyles.body.copy(color = islandTextColor()))
+                    // The app's short text, clock or number value; else the percentage.
+                    val value = shortText ?: if (hasProgress && !indeterminate) "${(progress * 100).toInt()}%" else null
+                    value?.let {
+                        Column(horizontalAlignment = Alignment.End) {
+                            metricLabel?.let { label ->
+                                Text(label, style = IslandTextStyles.body.copy(color = islandTextColor().copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1)
+                            }
+                            Text(it, style = IslandTextStyles.body.copy(color = islandTextColor()), maxLines = 1)
+                        }
                     }
                 },
             )
@@ -123,6 +135,8 @@ fun ProgressExpanded(
             val barModifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding)
             if (!hasProgress) {
                 // Text-only live update: no bar.
+            } else if (segments.isNotEmpty() || points.isNotEmpty()) {
+                SegmentedProgressBar(progress, segments, points, trackerIcon, accent, barModifier)
             } else if (indeterminate) {
                 LinearWavyProgressIndicator(modifier = barModifier, color = accent, trackColor = Color.White.copy(alpha = 0.2f))
             } else {
@@ -209,4 +223,52 @@ private fun showAppIcon(root: android.view.View, packageName: String) {
     icon.setBounds(0, 0, size, size)
     icon.draw(android.graphics.Canvas(bitmap))
     slot.setImageBitmap(bitmap)
+}
+
+/**
+ * Android 16's segmented progress (ProgressStyle): each segment in its own colour, dimmed past the
+ * current progress, milestone points as dots, and the tracker icon riding at the current position.
+ */
+@Composable
+private fun SegmentedProgressBar(
+    progress: Float,
+    segments: List<ProgressSegment>,
+    points: List<ProgressPoint>,
+    trackerIcon: Bitmap?,
+    accent: Color,
+    modifier: Modifier,
+) {
+    val tracker = remember(trackerIcon) { trackerIcon?.asImageBitmap() }
+    val height = if (tracker != null) 24.dp else 12.dp
+    androidx.compose.foundation.Canvas(modifier.height(height)) {
+        val barHeight = 6.dp.toPx()
+        val gap = if (segments.size > 1) 3.dp.toPx() else 0f
+        val y = (size.height - barHeight) / 2f
+        val radius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f)
+        val parts = segments.ifEmpty { listOf(ProgressSegment(0f, 1f, null)) }
+        parts.forEachIndexed { i, seg ->
+            val left = seg.start * size.width + if (i > 0) gap / 2f else 0f
+            val right = seg.end * size.width - if (i < parts.lastIndex) gap / 2f else 0f
+            if (right <= left) return@forEachIndexed
+            val color = seg.color?.let { Color(it) } ?: accent
+            drawRoundRect(color.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Size(right - left, barHeight), radius)
+            val filled = (progress * size.width).coerceIn(left, right)
+            if (filled > left) {
+                drawRoundRect(color, androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Size(filled - left, barHeight), radius)
+            }
+        }
+        points.forEach { p ->
+            val color = p.color?.let { Color(it) } ?: Color.White
+            drawCircle(color, radius = barHeight * 0.75f, center = androidx.compose.ui.geometry.Offset(p.position * size.width, size.height / 2f))
+        }
+        tracker?.let { img ->
+            val side = size.height
+            val x = (progress * size.width - side / 2f).coerceIn(0f, size.width - side)
+            drawImage(
+                img,
+                dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), 0),
+                dstSize = androidx.compose.ui.unit.IntSize(side.toInt(), side.toInt()),
+            )
+        }
+    }
 }
