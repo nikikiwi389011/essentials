@@ -683,6 +683,7 @@ class SettingsRepository(
         const val KEY_ISLAND_NOTIF_THEMED_BUBBLE = "island_notif_themed_bubble"
         const val KEY_ISLAND_EXPANDED_WIDTH = "island_expanded_width"
         const val KEY_ISLAND_EXPANDED_ROUNDNESS = "island_expanded_roundness"
+        const val KEY_ISLAND_EXPANDED_MATCH_SCREEN_CORNERS = "island_expanded_match_screen_corners"
         const val KEY_ISLAND_EXPANDED_PADDING = "island_expanded_padding"
         const val KEY_ISLAND_EXPANDED_TOP_PADDING = "island_expanded_top_padding"
         const val KEY_ISLAND_EXPANDED_OFFSET_Y = "island_expanded_offset_y"
@@ -4759,6 +4760,7 @@ class SettingsRepository(
 
     fun getIslandExpandedRoundness(): Float = getDisplayFloat(KEY_ISLAND_EXPANDED_ROUNDNESS, 24f)
     fun setIslandExpandedRoundness(value: Float) = putDisplayFloat(KEY_ISLAND_EXPANDED_ROUNDNESS, value)
+    fun isIslandExpandedMatchScreenCornersEnabled(): Boolean = getBoolean(KEY_ISLAND_EXPANDED_MATCH_SCREEN_CORNERS, true)
 
     fun getIslandExpandedPadding(): Float = getDisplayFloat(KEY_ISLAND_EXPANDED_PADDING, 16f)
     fun setIslandExpandedPadding(value: Float) = putDisplayFloat(KEY_ISLAND_EXPANDED_PADDING, value)

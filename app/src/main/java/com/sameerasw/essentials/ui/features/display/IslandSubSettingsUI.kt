@@ -122,6 +122,11 @@ fun IslandPlacementSettingsUI(
     highlightSetting: String? = null,
 ) {
     val context = LocalContext.current
+    // Shared by the width and corner sliders, which the screen takes over when this is on.
+    var matchScreenCorners by remember {
+        mutableStateOf(SettingsRepository(context).isIslandExpandedMatchScreenCornersEnabled())
+    }
+    val screenSetsShape = matchScreenCorners && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val view = LocalView.current
     val displayConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
     LaunchedEffect(displayConfiguration.screenWidthDp, displayConfiguration.screenHeightDp,
@@ -413,6 +418,7 @@ fun IslandPlacementSettingsUI(
 
                 ConfigSliderItem(
                     title = stringResource(R.string.island_expanded_width_title),
+                    enabled = !screenSetsShape,
                     value = viewModel.islandExpandedWidth.floatValue,
                     onValueChange = {
                         HapticUtil.performUIHaptic(view)
@@ -446,8 +452,20 @@ fun IslandPlacementSettingsUI(
             spacing = 2.dp,
             cornerRadius = 24.dp,
         ) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                IslandPrefToggle(
+                    settingKey = SettingsRepository.KEY_ISLAND_EXPANDED_MATCH_SCREEN_CORNERS,
+                    iconRes = R.drawable.rounded_rounded_corner_24,
+                    title = stringResource(R.string.island_expanded_match_screen_corners_title),
+                    description = stringResource(R.string.island_expanded_match_screen_corners_desc),
+                    defaultValue = true,
+                    onChanged = { matchScreenCorners = it },
+                    modifier = Modifier.highlight("island_expanded_match_screen_corners", highlightSetting),
+                )
+            }
             ConfigSliderItem(
                 title = stringResource(R.string.island_expanded_roundness_title),
+                enabled = !screenSetsShape,
                 value = viewModel.islandExpandedRoundness.floatValue,
                 onValueChange = {
                     HapticUtil.performUIHaptic(view)

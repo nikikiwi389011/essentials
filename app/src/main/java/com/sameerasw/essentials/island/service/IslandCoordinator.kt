@@ -1,5 +1,6 @@
 package com.sameerasw.essentials.island.service
 
+import android.view.RoundedCorner
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -856,6 +857,27 @@ class IslandCoordinator(
         if (settings.isIslandSuppressSystemHeadsUpEnabled()) settings.applyHeadsUpSuppression(false)
     }
 
+    /**
+     * The screen's own top corner radius in dp, when "Match screen corners" is on. Android reports
+     * it from Android 12; older versions, or screens that report none, use the roundness slider.
+     * The expanded island is drawn at [scale], so the radius is divided by it to end up the same size.
+     */
+    private fun screenCornerDp(density: Float, scale: Float): Float? {
+        if (!matchesScreen()) return null
+        @Suppress("DEPRECATION")
+        val display = wm.defaultDisplay ?: return null
+        val radius = listOf(RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT)
+            .mapNotNull { display.getRoundedCorner(it)?.radius }
+            .maxOrNull()
+            ?.takeIf { it > 0 } ?: return null
+        return radius / density / scale
+    }
+
+    // "Match screen corners": portrait only, and only where Android reports the screen's corners.
+    private fun matchesScreen(): Boolean =
+        settings.isIslandExpandedMatchScreenCornersEnabled() && !isLandscape &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     private fun applyConfig() {
         val powerSaving = service.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
         val transparent = !powerSaving && settings.isIslandTransparencyEnabled()
@@ -874,7 +896,13 @@ class IslandCoordinator(
         val scale = if (flatExpanded) 1f else settings.getIslandExpandedScale().coerceIn(1f, 1.3f)
         val lineWidth = minOf(settings.getIslandMaxWidth(), available)
         val peekWidth = settings.getIslandPeekWidth().takeIf { it > 0f }?.let { minOf(it, lineWidth) } ?: lineWidth
-        val expandedWidth = minOf(settings.getIslandExpandedWidth(), available / scale)
+        val offsetY = settings.getIslandExpandedOffsetY().coerceIn(0f, 120f)
+        val expandedWidth = if (matchesScreen()) {
+            // Fill the screen, leaving the same gap at the sides as above the expanded island.
+            (screenWidthDp - 2f * (geo.surfaceTop / density + offsetY)) / scale
+        } else {
+            minOf(settings.getIslandExpandedWidth(), available / scale)
+        }
         val iconCustomMode = settings.getString(SettingsRepository.KEY_ISLAND_ICON_COLOR_MODE, null) == SettingsRepository.ISLAND_ICON_COLOR_CUSTOM
         val iconMaterialYou = settings.getBoolean(SettingsRepository.KEY_ISLAND_ICON_MATERIAL_YOU, true)
         IslandMotion.speed = settings.getIslandAnimationSpeed().coerceIn(0.5f, 1.5f)
@@ -887,10 +915,10 @@ class IslandCoordinator(
             lineWidth = lineWidth.dp,
             peekWidth = peekWidth.dp,
             expandedWidth = expandedWidth.dp,
-            expandedCorner = settings.getIslandExpandedRoundness().dp,
+            expandedCorner = (screenCornerDp(density, scale) ?: settings.getIslandExpandedRoundness()).dp,
             expandedPadding = settings.getIslandExpandedPadding().dp,
             expandedTopPadding = settings.getIslandExpandedTopPadding().dp,
-            expandedOffsetY = settings.getIslandExpandedOffsetY().coerceIn(0f, 120f).dp,
+            expandedOffsetY = offsetY.dp,
             expandedBottomPadding = settings.getIslandExpandedBottomPadding().dp,
             expandedScale = scale,
             fontScale = settings.getIslandFontScale().coerceIn(0.8f, 1.3f),
@@ -1220,6 +1248,7 @@ class IslandCoordinator(
             SettingsRepository.KEY_ISLAND_PULSE_SHADOW_OPACITY,
             SettingsRepository.KEY_ISLAND_PULSE_SHADOW_DURATION_MS,
             SettingsRepository.KEY_ISLAND_EXPANDED_ROUNDNESS,
+            SettingsRepository.KEY_ISLAND_EXPANDED_MATCH_SCREEN_CORNERS,
             SettingsRepository.KEY_ISLAND_EXPANDED_PADDING,
             SettingsRepository.KEY_ISLAND_EXPANDED_TOP_PADDING,
             SettingsRepository.KEY_ISLAND_EXPANDED_OFFSET_Y,

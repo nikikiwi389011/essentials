@@ -3484,6 +3484,8 @@
     <string name="island_padding_around_title">Padding around</string>
     <string name="island_expanded_width_desc">Width when long pressed to expand</string>
     <string name="island_expanded_roundness_title">Expanded corner radius</string>
+    <string name="island_expanded_match_screen_corners_title">Match screen corners</string>
+    <string name="island_expanded_match_screen_corners_desc">Use your screen\'s corner radius and fill its width</string>
     <string name="island_expanded_roundness_desc">Roundness of expanded card</string>
     <string name="island_expanded_timeout_title">Expanded timeout</string>
     <string name="island_expanded_timeout_desc">Duration before reverting to collapsed pill (0 for infinity)</string>
