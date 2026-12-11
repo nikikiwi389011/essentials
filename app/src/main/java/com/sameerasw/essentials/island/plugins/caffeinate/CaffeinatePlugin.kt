@@ -23,6 +23,9 @@ import com.sameerasw.essentials.MainActivity
 import com.sameerasw.essentials.R
 import com.sameerasw.essentials.data.repository.SettingsRepository
 import com.sameerasw.essentials.domain.controller.CaffeinateController
+import com.sameerasw.essentials.island.mac.MacAction
+import com.sameerasw.essentials.island.mac.MacItem
+import com.sameerasw.essentials.island.mac.MacItemKind
 import com.sameerasw.essentials.island.model.CompactCell
 import com.sameerasw.essentials.island.model.CompactPlacement
 import com.sameerasw.essentials.island.model.ExpandedContent
@@ -39,6 +42,7 @@ import com.sameerasw.essentials.island.ui.components.ConnectedTextLabel
 import com.sameerasw.essentials.island.ui.components.IslandIcon
 import com.sameerasw.essentials.island.ui.components.MarqueeText
 import com.sameerasw.essentials.island.ui.components.RollingText
+import com.sameerasw.essentials.utils.notification.LiveTimer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -149,7 +153,19 @@ class CaffeinatePlugin : BaseIslandPlugin() {
                     CaffeinateExpanded(title, value, subtitle, progress, starting, scope)
                 },
                 onOpen = ::open,
-            ),
+            ).also { item ->
+                item.macItems = listOf(
+                    MacItem(
+                        id = ITEM_KEY,
+                        kind = MacItemKind.CAFFEINATE,
+                        title = title,
+                        text = context.getString(R.string.caffeinate_notification_desc).takeIf { !starting && end <= 0L },
+                        value = value.takeIf { starting },
+                        timer = LiveTimer(countDown = true, base = end, running = true).takeIf { !starting && end > 0L },
+                        actions = listOf(MacAction(context.getString(R.string.action_stop)) { CaffeinateController.cancelAll(context) }),
+                    ),
+                )
+            },
         )
     }
 

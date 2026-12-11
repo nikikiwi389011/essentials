@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import com.sameerasw.essentials.R
 import com.sameerasw.essentials.data.repository.SettingsRepository
+import com.sameerasw.essentials.island.mac.MacAction
+import com.sameerasw.essentials.island.mac.MacItem
+import com.sameerasw.essentials.island.mac.MacItemKind
 import com.sameerasw.essentials.island.model.CompactCell
 import com.sameerasw.essentials.island.model.CompactPlacement
 import com.sameerasw.essentials.island.model.ExpandedContent
@@ -178,7 +181,9 @@ class AlarmPlugin : BaseIslandPlugin() {
                     AlarmExpanded(title, fullTime, remainingFull, scope) { openUpcoming(info) }
                 },
                 onOpen = { openUpcoming(info) },
-            ),
+            ).also { item ->
+                item.macItems = listOf(MacItem(id = ITEM_KEY, kind = MacItemKind.ALARM, title = title, at = info.triggerTime))
+            },
         )
     }
 
@@ -226,7 +231,19 @@ class AlarmPlugin : BaseIslandPlugin() {
                 onOpen = open,
                 sourcePackage = alert.packageName,
                 contentId = alert.key,
-            ),
+            ).also { item ->
+                item.macItems = listOf(
+                    MacItem(
+                        id = "$ITEM_KEY:${alert.key}",
+                        kind = if (alert.isTimer) MacItemKind.TIMER else MacItemKind.ALARM,
+                        title = title,
+                        text = alert.text,
+                        packageName = alert.packageName,
+                        ringing = true,
+                        actions = alert.actions.take(3).map { action -> MacAction(action.title) { action.perform(context) } },
+                    ),
+                )
+            },
         )
     }
 

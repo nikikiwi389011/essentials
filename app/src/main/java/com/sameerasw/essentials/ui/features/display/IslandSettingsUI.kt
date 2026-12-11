@@ -88,6 +88,7 @@ import com.sameerasw.essentials.ui.features.display.sheets.IslandAlarmOptionsBot
 import com.sameerasw.essentials.ui.features.display.sheets.IslandBatteryOptionsBottomSheet
 import com.sameerasw.essentials.ui.features.display.sheets.IslandBorderOutlineOptionsBottomSheet
 import com.sameerasw.essentials.ui.features.display.sheets.IslandBriefOptionsBottomSheet
+import com.sameerasw.essentials.island.remote.AirSyncLink
 import com.sameerasw.essentials.ui.features.display.sheets.IslandAppOptionsBottomSheet
 import com.sameerasw.essentials.ui.features.display.sheets.IslandCallOptionsBottomSheet
 import com.sameerasw.essentials.ui.features.display.sheets.IslandDevicesBatteryBottomSheet
@@ -170,6 +171,7 @@ fun IslandSettingsUI(
     var showSignalOptionsSheet by remember { mutableStateOf(false) }
     var showAlarmOptionsSheet by remember { mutableStateOf(false) }
     var showNavigationOptionsSheet by remember { mutableStateOf(false) }
+    var islandMac by remember { mutableStateOf(SettingsRepository(context).isIslandMacEnabled()) }
     var showBriefOptionsSheet by remember { mutableStateOf(highlightSetting == "island_brief_show_alarm") }
 
     if (requestingPermissionsFor != null) {
@@ -255,6 +257,20 @@ fun IslandSettingsUI(
                 onSettingsClick = { showBriefOptionsSheet = true },
                 modifier = Modifier.highlight("island_brief_enabled", highlightSetting),
             )
+            if (AirSyncLink.isInstalled(context)) {
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_laptop_mac_24,
+                    title = stringResource(R.string.island_mac_title),
+                    description = stringResource(R.string.island_mac_desc),
+                    isChecked = islandMac,
+                    onCheckedChange = { checked ->
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        islandMac = checked
+                        SettingsRepository(context).setIslandMacEnabled(checked)
+                    },
+                    modifier = Modifier.highlight(SettingsRepository.KEY_ISLAND_MAC, highlightSetting),
+                )
+            }
         }
 
         TranslatableText(

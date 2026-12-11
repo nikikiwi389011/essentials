@@ -40,6 +40,7 @@ import com.sameerasw.essentials.data.repository.SettingsRepository
 import com.sameerasw.essentials.island.gestures.CompactGestureController
 import com.sameerasw.essentials.island.gestures.CompactGestures
 import com.sameerasw.essentials.island.gestures.HiddenGestureDetector
+import com.sameerasw.essentials.island.mac.IslandMacBridge
 import com.sameerasw.essentials.island.model.CompactCell
 import com.sameerasw.essentials.island.model.CompactPlacement
 import com.sameerasw.essentials.island.model.ExpandedContent
@@ -135,6 +136,7 @@ class IslandCoordinator(
         latestItems[pluginId] = items
         items.forEach { it.userPriority = userPriorities[it.priorityGroup ?: pluginId] }
         controller.setItems(pluginId, items)
+        IslandMacBridge.onItems(pluginId, items)
     }
 
     private fun resolvePriorities(): Map<String, Int> =
@@ -575,6 +577,7 @@ class IslandCoordinator(
         } catch (_: Exception) {
         }
         stop()
+        IslandMacBridge.stop()
     }
 
     private var attachRetries = 0
@@ -662,6 +665,7 @@ class IslandCoordinator(
             focusedKey = { controller.state.value.focusedKey },
         )
         latestItems.clear()
+        IslandMacBridge.sync(settings)
         userPriorities = resolvePriorities()
         plugins.forEach { plugin ->
             plugin.start(context)
@@ -840,6 +844,7 @@ class IslandCoordinator(
             it.stop()
             controller.setItems(it.id, emptyList())
         }
+        IslandMacBridge.clear()
         scope?.cancel()
         scope = null
         mainHandler.removeCallbacks(statusBarPoll)
@@ -1176,6 +1181,7 @@ class IslandCoordinator(
                 syncGestureHitbox()
             }
             SettingsRepository.KEY_ISLAND_PREFER_STILL -> pokeStillness()
+            SettingsRepository.KEY_ISLAND_MAC -> if (running) IslandMacBridge.sync(settings)
             SettingsRepository.KEY_ISLAND_PRIORITY_ORDER, SettingsRepository.KEY_ISLAND_PROVIDERS -> if (running) reloadPriorities()
             SettingsRepository.KEY_ISLAND_DYNAMIC_HIDE_STATUS_BAR, SettingsRepository.KEY_ISLAND_COMPACT_HIDE_STATUS_BAR,
             SettingsRepository.KEY_ISLAND_HIDE_ICONS_ENABLED, SettingsRepository.KEY_ISLAND_HIDE_ICONS -> syncStatusBar()

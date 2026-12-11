@@ -846,6 +846,7 @@ class SettingsRepository(
         // Plain ongoing notifications (no live update flag, no progress bar) from selected apps, shown as live updates.
         const val KEY_ISLAND_ONGOING_APPS = "island_ongoing_apps"
         const val KEY_ISLAND_ONGOING_SELECTED_APPS = "island_ongoing_selected_apps"
+        const val KEY_ISLAND_MAC = "island_mac"
         const val KEY_ISLAND_SHOW_TRAVEL = "island_show_travel"
         const val KEY_ISLAND_SHOW_CAFFEINATE = "island_show_caffeinate"
         const val KEY_ISLAND_CAFFEINATE_SHOW_TIME = "island_caffeinate_show_time"
@@ -4942,6 +4943,11 @@ class SettingsRepository(
 
     fun isIslandOngoingAppsEnabled(): Boolean = getBoolean(KEY_ISLAND_ONGOING_APPS, false)
     fun setIslandOngoingAppsEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_ONGOING_APPS, enabled)
+    /** Whether Island items are offered to AirSync on the Mac: off until turned on. */
+    fun isIslandMacEnabled(): Boolean = getBoolean(KEY_ISLAND_MAC, false)
+
+    fun setIslandMacEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_MAC, enabled)
+
     fun loadIslandOngoingSelectedApps() = loadAppSelection(KEY_ISLAND_ONGOING_SELECTED_APPS)
     fun saveIslandOngoingSelectedApps(apps: List<AppSelection>) = saveAppSelection(KEY_ISLAND_ONGOING_SELECTED_APPS, apps)
     fun updateIslandOngoingAppSelection(packageName: String, enabled: Boolean) = updateAppSelection(KEY_ISLAND_ONGOING_SELECTED_APPS, packageName, enabled)

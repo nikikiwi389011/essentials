@@ -9,6 +9,9 @@ import com.sameerasw.essentials.R
 import com.sameerasw.essentials.data.repository.SettingsRepository
 import com.sameerasw.essentials.domain.model.NavigationNotificationData
 import com.sameerasw.essentials.domain.model.NavigationParser
+import com.sameerasw.essentials.island.mac.MacAction
+import com.sameerasw.essentials.island.mac.MacItem
+import com.sameerasw.essentials.island.mac.MacItemKind
 import com.sameerasw.essentials.island.model.CompactCell
 import com.sameerasw.essentials.island.model.CompactPlacement
 import com.sameerasw.essentials.island.model.ExpandedContent
@@ -174,21 +177,37 @@ class NavigationPlugin : BaseIslandPlugin() {
                         data = d,
                         accent = islandAccent(),
                         onOpen = { open(d) },
-                        onExit = d.exitIntent?.let { intent ->
-                            {
-                                if (sendPendingIntent(context, intent)) {
-                                    ctx?.mainHandler?.removeCallbacks(clearData)
-                                    clearData.run()
-                                }
-                            }
-                        },
+                        onExit = d.exitIntent?.let { { exit(d) } },
                         scope = scope,
                     )
                 },
                 onOpen = { open(d) },
                 sourcePackage = d.packageName,
-            ),
+            ).also { item ->
+                item.macItems = listOf(
+                    MacItem(
+                        id = ITEM_KEY,
+                        kind = MacItemKind.NAVIGATION,
+                        title = d.instruction ?: context.getString(R.string.island_mac_navigation),
+                        text = d.eta,
+                        value = d.distance,
+                        packageName = d.packageName,
+                        icon = d.maneuver,
+                        iconIsGlyph = true,
+                        actions = listOfNotNull(
+                            d.exitIntent?.let { MacAction(context.getString(R.string.action_stop)) { exit(d) } },
+                        ),
+                    ),
+                )
+            },
         )
+    }
+
+    private fun exit(d: NavigationNotificationData) {
+        if (sendPendingIntent(context, d.exitIntent)) {
+            ctx?.mainHandler?.removeCallbacks(clearData)
+            clearData.run()
+        }
     }
 
     private fun open(d: NavigationNotificationData) {

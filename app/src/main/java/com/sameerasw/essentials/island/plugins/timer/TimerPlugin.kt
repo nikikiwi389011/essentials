@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sameerasw.essentials.R
 import com.sameerasw.essentials.data.repository.SettingsRepository
+import com.sameerasw.essentials.island.mac.MacAction
+import com.sameerasw.essentials.island.mac.MacItem
+import com.sameerasw.essentials.island.mac.MacItemKind
 import com.sameerasw.essentials.island.model.CompactCell
 import com.sameerasw.essentials.island.model.CompactPlacement
 import com.sameerasw.essentials.island.model.ExpandedContent
@@ -38,6 +41,7 @@ import com.sameerasw.essentials.island.ui.components.MarqueeText
 import com.sameerasw.essentials.island.ui.components.RollingText
 import com.sameerasw.essentials.utils.chronometer.ChronometerEntry
 import com.sameerasw.essentials.utils.chronometer.ChronometerRepository
+import com.sameerasw.essentials.utils.notification.LiveTimer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -213,9 +217,20 @@ class TimerPlugin : BaseIslandPlugin() {
                 },
                 onOpen = { if (!sendPendingIntent(context, entry.contentIntent)) launchPackage(context, entry.packageName) },
                 sourcePackage = entry.packageName,
-            ),
+            ).also { item -> item.macItems = entries.map(::macItem) },
         )
     }
+
+    private fun macItem(entry: ChronometerEntry) = MacItem(
+        id = "$ITEM_KEY:${entry.key}",
+        kind = MacItemKind.TIMER,
+        title = entry.title ?: context.getString(if (entry.countDown) R.string.island_timer_default else R.string.island_stopwatch_default),
+        app = entry.appName,
+        packageName = entry.packageName,
+        icon = entry.appIcon,
+        timer = LiveTimer(entry.countDown, entry.base, entry.running, entry.frozenMillis),
+        actions = entry.actions.take(3).map { action -> MacAction(action.title) { action.perform(context) } },
+    )
 
     @androidx.compose.runtime.Composable
     private fun TimerGlyph(entry: ChronometerEntry, fallback: Int, size: androidx.compose.ui.unit.Dp, tint: Color) {

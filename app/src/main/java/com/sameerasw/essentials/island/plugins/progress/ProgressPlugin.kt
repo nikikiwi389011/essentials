@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sameerasw.essentials.data.repository.SettingsRepository
 import com.sameerasw.essentials.domain.model.ProgressNotificationData
+import com.sameerasw.essentials.island.mac.MacAction
+import com.sameerasw.essentials.island.mac.MacItem
+import com.sameerasw.essentials.island.mac.MacItemKind
 import com.sameerasw.essentials.island.model.CompactCell
 import com.sameerasw.essentials.island.model.CompactPlacement
 import com.sameerasw.essentials.island.model.ExpandedContent
@@ -236,8 +239,31 @@ class ProgressPlugin : BaseIslandPlugin() {
             },
             onOpen = { open(d) },
             sourcePackage = d.packageName,
-        )
+        ).also { it.macItems = listOf(macItem(d, title)) }
     }
+
+    private fun macItem(d: ProgressNotificationData, title: String) = MacItem(
+        id = itemKey(d),
+        kind = MacItemKind.LIVE_UPDATE,
+        title = title,
+        text = d.text,
+        value = d.shortText ?: d.metric?.value ?: if (d.hasProgress && !d.isIndeterminate) "${d.progress.toInt()}%" else null,
+        app = d.appName,
+        packageName = d.packageName,
+        icon = d.icon,
+        iconIsGlyph = d.iconIsGlyph,
+        titleIcon = d.titleIcon,
+        textBadge = d.textBadge,
+        progress = if (d.hasProgress) d.progress / 100f else null,
+        indeterminate = d.hasProgress && d.isIndeterminate,
+        segments = d.segments,
+        timer = d.timer,
+        at = d.whenMillis.takeIf { countdownText(d) != null },
+        // A reply needs a text field, which the Mac card doesn't have.
+        actions = d.actions.filterNot { it.isQuickReply }.take(3).map { action ->
+            MacAction(action.title) { NotificationListener.instance?.performNotificationAction(action) }
+        },
+    )
 
     /**
      * The short text shown next to the icon: the app's status chip text, else its running clock, its number

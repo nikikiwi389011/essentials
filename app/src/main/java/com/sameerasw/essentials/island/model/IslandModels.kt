@@ -3,6 +3,7 @@ package com.sameerasw.essentials.island.model
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import com.sameerasw.essentials.island.mac.MacItem
 import com.sameerasw.essentials.island.ui.IslandLayoutSpec
 
 enum class IslandStage { Hidden, Compact, Line, Expanded }
@@ -201,6 +202,9 @@ class IslandItem(
     val expandedParticles: Boolean = false,
 ) {
     var userPriority: Int? = null
+
+    // The same content as plain data, for AirSync on the Mac. Empty keeps the item on the phone.
+    var macItems: List<MacItem> = emptyList()
 
     fun withInlineBubble(cell: CompactCell, replace: Boolean = !compactVisible) = IslandItem(
         key = key,
