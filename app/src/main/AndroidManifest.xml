@@ -1592,6 +1592,15 @@
             </intent-filter>
         </receiver>
 
+        <service
+            android:name=".island.mac.IslandItemsService"
+            android:exported="true"
+            android:permission="com.sameerasw.permission.ESSENTIALS_AIRSYNC_BRIDGE">
+            <intent-filter>
+                <action android:name="com.sameerasw.essentials.action.ISLAND_ITEMS" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".services.receivers.AirSyncBridgeReceiver"
             android:exported="true"

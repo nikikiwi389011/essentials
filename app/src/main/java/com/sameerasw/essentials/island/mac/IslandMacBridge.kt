@@ -1,198 +1,62 @@
 package com.sameerasw.essentials.island.mac
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.media.AudioManager
-import android.net.LocalServerSocket
-import android.net.LocalSocket
-import android.os.Handler
-import android.os.Looper
-import android.os.Process
+import android.os.Bundle
+import android.os.Message
+import android.os.Messenger
+import android.os.RemoteException
 import android.util.Base64
 import android.util.Log
-import com.sameerasw.essentials.data.repository.SettingsRepository
 import com.sameerasw.essentials.island.model.IslandItem
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.WeakHashMap
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import kotlin.concurrent.thread
 
 /**
- * Sends Island items to AirSync on the Mac, and runs the buttons pressed there.
+ * Gives the Island's items to AirSync, which shows them on the Mac, and runs the buttons pressed there.
+ * AirSync connects through [IslandItemsService]. Messages are JSON:
+ * - to AirSync: `icon` (a PNG, once per connection) and `items` (everything shown now)
+ * - from AirSync: an action, with the item's id and the index and title of its button
  *
- * The Mac connects to a local socket through the ADB connection AirSync already has. Only ADB (the shell
- * user) is let in, so other apps on the phone can't read the items. Messages are JSON, one per line:
- * - phone to Mac: `icon` (a PNG, once per connection), `items` (everything shown now) and `status`
- *   (Do Not Disturb, liked songs, whether the phone is ringing), and `volume` after the Mac changes it
- * - Mac to phone: `action` (an item id and the index of its button), `like`, `ring` and `volume`
- *
- * Nothing runs while no Mac is connected, apart from a thread waiting for one.
+ * Nothing is prepared while AirSync isn't connected. Main thread only.
  */
 object IslandMacBridge {
-    const val SOCKET_NAME = "essentials_island"
     private const val TAG = "IslandMacBridge"
     private const val VERSION = 1
-    private const val SHELL_UID = 2000
     private const val ICON_PX = 96
 
-    private val main = Handler(Looper.getMainLooper())
-
-    private class Client(val socket: LocalSocket) {
-        val out: OutputStream = socket.outputStream
+    private class Client(val messenger: Messenger) {
         val sentIcons = HashSet<String>()
         var lastItems: String? = null
-        var lastStatus: String? = null
     }
 
     private class Icon(val id: String, val png: String)
 
-    // Main thread only.
     private val byPlugin = LinkedHashMap<String, List<MacItem>>()
     private val icons = WeakHashMap<Bitmap, Icon>()
-    private var status: MacStatus? = null
-    private var finder: PhoneFinder? = null
-    private var audio: AudioManager? = null
+    private var client: Client? = null
 
-    private val clients = ArrayList<Client>()
-    private var server: LocalServerSocket? = null
-    private var writer: ExecutorService? = null
-
-    /** Opens or closes the socket to match the setting. Main thread. */
-    fun sync(context: Context, settings: SettingsRepository) {
-        if (settings.isIslandMacEnabled()) start(context.applicationContext) else stop()
+    internal fun connect(messenger: Messenger) {
+        client = Client(messenger)
+        push()
     }
 
-    private fun start(context: Context) {
-        if (server != null) return
-        val socket = try {
-            LocalServerSocket(SOCKET_NAME)
-        } catch (e: IOException) {
-            Log.w(TAG, "Couldn't open the socket", e)
-            return
-        }
-        server = socket
-        status = MacStatus(context, main, ::pushStatus)
-        finder = PhoneFinder(context, main, ::pushStatus)
-        audio = context.getSystemService(AudioManager::class.java)
-        writer = Executors.newSingleThreadExecutor()
-        thread(name = "IslandMacBridge", isDaemon = true) {
-            while (true) {
-                val client = try {
-                    socket.accept()
-                } catch (_: IOException) {
-                    break
-                }
-                val uid = runCatching { client.peerCredentials.uid }.getOrDefault(-1)
-                if (uid != SHELL_UID && uid != Process.ROOT_UID) {
-                    Log.w(TAG, "Refused a connection from uid $uid")
-                    runCatching { client.close() }
-                    continue
-                }
-                serve(Client(client))
-            }
-        }
+    internal fun disconnect() {
+        client = null
     }
 
-    fun stop() {
-        val socket = server ?: return
-        server = null
-        // close() alone doesn't wake a thread blocked in accept().
-        runCatching { android.system.Os.shutdown(socket.fileDescriptor, android.system.OsConstants.SHUT_RDWR) }
-        runCatching { socket.close() }
-        synchronized(clients) { clients.toList() }.forEach(::drop)
-        finder?.stop()
-        finder = null
-        audio = null
-        status?.stop()
-        status = null
-        writer?.shutdown()
-        writer = null
-    }
-
-    private fun serve(client: Client) {
-        synchronized(clients) { clients += client }
-        main.post {
-            status?.start()
-            push()
-            pushStatus()
-        }
-        thread(name = "IslandMacBridge-read", isDaemon = true) {
-            try {
-                client.socket.inputStream.bufferedReader().forEachLine(::onMessage)
-            } catch (_: IOException) {
-            }
-            drop(client)
-        }
-    }
-
-    private fun drop(client: Client) {
-        synchronized(clients) { clients -= client }
-        runCatching { client.socket.shutdownInput() }
-        runCatching { client.socket.close() }
-        main.post { if (synchronized(clients) { clients.isEmpty() }) status?.stop() }
-    }
-
-    private fun onMessage(line: String) {
-        val json = runCatching { JSONObject(line) }.getOrNull() ?: return
-        when (json.optString("type")) {
-            "action" -> onAction(json)
-            "like" -> main.post { status?.setLiked(json.optString("package"), json.optString("title"), json.optBoolean("liked")) }
-            "ring" -> main.post { if (json.optBoolean("on")) finder?.start() else finder?.stop() }
-            "volume" -> main.post { changeVolume(json.optString("change")) }
-        }
-    }
-
-    private fun changeVolume(change: String) {
-        val direction = when (change) {
-            "up" -> AudioManager.ADJUST_RAISE
-            "down" -> AudioManager.ADJUST_LOWER
-            "mute" -> AudioManager.ADJUST_TOGGLE_MUTE
-            else -> return
-        }
-        runCatching { audio?.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI) }
-            .onFailure { Log.w(TAG, "Couldn't change the volume", it) }
-        // Muting takes effect a moment later.
-        main.postDelayed(::sendVolume, 50)
-    }
-
-    private fun sendVolume() {
-        val audio = audio ?: return
-        val writer = writer ?: return
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val json = JSONObject()
-            .put("type", "volume")
-            .put("level", audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max)
-            .put("muted", audio.isStreamMute(AudioManager.STREAM_MUSIC))
-        val connected = synchronized(clients) { clients.toList() }
-        writer.execute {
-            connected.forEach { client ->
-                try {
-                    client.write(json)
-                } catch (_: IOException) {
-                    drop(client)
-                }
-            }
-        }
-    }
-
-    private fun onAction(json: JSONObject) {
+    internal fun onAction(json: JSONObject) {
         val id = json.optString("id")
         val title = json.optString("title")
         val index = json.optInt("action", -1)
-        main.post {
-            // The title must still match: a button can change (Pause, Resume) while the press is on its way.
-            val action = byPlugin.values.flatten().firstOrNull { it.id == id }?.actions?.getOrNull(index)
-            if (action?.title == title) runCatching { action.run() }.onFailure { Log.w(TAG, "Action failed", it) }
-        }
+        // The title must still match: a button can change (Pause, Resume) while the press is on its way.
+        val action = byPlugin.values.flatten().firstOrNull { it.id == id }?.actions?.getOrNull(index)
+        if (action?.title == title) runCatching { action.run() }.onFailure { Log.w(TAG, "Action failed", it) }
     }
 
-    /** Called with every set of items an Island plugin publishes. Main thread. */
+    /** Called with every set of items an Island plugin publishes. */
     fun onItems(pluginId: String, items: List<IslandItem>) {
         val next = items.flatMap { it.macItems }
         if (next.isEmpty() && pluginId !in byPlugin) return
@@ -200,7 +64,7 @@ object IslandMacBridge {
         push()
     }
 
-    /** The Island stopped, so nothing is shown any more. Main thread. */
+    /** The Island stopped, so nothing is shown any more. */
     fun clear() {
         if (byPlugin.isEmpty()) return
         byPlugin.clear()
@@ -208,54 +72,31 @@ object IslandMacBridge {
     }
 
     private fun push() {
-        val connected = synchronized(clients) { clients.toList() }
-        val writer = writer ?: return
-        if (connected.isEmpty()) return
+        val client = client ?: return
         val used = LinkedHashMap<String, Icon>()
         val list = JSONArray()
         byPlugin.values.flatten().sortedBy { it.kind.ordinal }.forEach { list.put(json(it, used)) }
         val items = list.toString()
-        writer.execute {
-            connected.forEach { client ->
-                if (client.lastItems == items) return@forEach
-                try {
-                    used.values.filter { client.sentIcons.add(it.id) }.forEach {
-                        client.write(JSONObject().put("type", "icon").put("id", it.id).put("png", it.png))
-                    }
-                    // `now` lets the Mac correct for a clock that differs from the phone's.
-                    client.write(
-                        JSONObject().put("type", "items").put("v", VERSION).put("now", System.currentTimeMillis()).put("items", JSONArray(items)),
-                    )
-                    client.lastItems = items
-                } catch (_: IOException) {
-                    drop(client)
-                }
+        if (client.lastItems == items) return
+        try {
+            used.values.filter { client.sentIcons.add(it.id) }.forEach {
+                client.send(JSONObject().put("type", "icon").put("id", it.id).put("png", it.png))
             }
+            // `now` lets the Mac correct for a clock that differs from the phone's.
+            client.send(
+                JSONObject().put("type", "items").put("v", VERSION).put("now", System.currentTimeMillis()).put("items", list),
+            )
+            client.lastItems = items
+        } catch (e: RemoteException) {
+            Log.w(TAG, "AirSync is gone", e)
+            this.client = null
         }
     }
 
-    private fun pushStatus() {
-        val connected = synchronized(clients) { clients.toList() }
-        val writer = writer ?: return
-        if (connected.isEmpty()) return
-        val json = status?.json()?.put("type", "status")?.put("ringing", finder?.ringing == true) ?: return
-        val text = json.toString()
-        writer.execute {
-            connected.forEach { client ->
-                if (client.lastStatus == text) return@forEach
-                try {
-                    client.write(json)
-                    client.lastStatus = text
-                } catch (_: IOException) {
-                    drop(client)
-                }
-            }
-        }
-    }
-
-    private fun Client.write(json: JSONObject) {
-        out.write((json.toString() + "\n").toByteArray())
-        out.flush()
+    private fun Client.send(json: JSONObject) {
+        val message = Message.obtain()
+        message.data = Bundle().apply { putString(IslandItemsService.KEY_JSON, json.toString()) }
+        messenger.send(message)
     }
 
     private fun json(item: MacItem, used: MutableMap<String, Icon>): JSONObject {
