@@ -91,6 +91,7 @@ object PayloadValidator {
         key = cell.key.take(MAX_KEY),
         iconId = cell.iconId?.take(MAX_KEY),
         text = cell.text?.take(MAX_CELL_TEXT),
+        level = cell.level?.coerceIn(0, 100),
         tone = tone(cell.tone),
     )
 

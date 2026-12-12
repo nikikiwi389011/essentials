@@ -2,6 +2,9 @@ package com.sameerasw.essentials.island.remote
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -96,7 +99,15 @@ object RemoteItemMapper {
         CompactCell(cell.key, cell.soloOnly) {
             val icon = cell.iconId?.let(assets::get)
             val text = cell.text
-            if (icon != null && text != null) {
+            val level = cell.level
+            if (level != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RemoteIcon(icon, cell.tone)
+                    RemoteLevel(level, cell.tone)
+                    // Wide enough for 100%, so the island keeps its size
+                    if (text != null) Box(Modifier.widthIn(min = 38.dp), contentAlignment = Alignment.CenterEnd) { RollingText(text) }
+                }
+            } else if (icon != null && text != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     RemoteIcon(icon, cell.tone)
                     RollingText(text)

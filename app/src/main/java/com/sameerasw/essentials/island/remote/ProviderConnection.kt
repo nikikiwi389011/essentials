@@ -61,6 +61,9 @@ class ProviderConnection(
     private var provider: IIslandProvider? = null
     private var layout: LayoutSnapshot? = null
     private var lastPopupAt = -MIN_EXPAND_GAP_MS
+
+    // AirSync says when sound is merged and when it stops, which can be moments apart
+    private val expandGapMs = if (info.packageName == AirSyncLink.PACKAGE) AIRSYNC_EXPAND_GAP_MS else MIN_EXPAND_GAP_MS
     private val heights = mutableStateMapOf<String, Int>()
     private val snapshots = mutableStateMapOf<String, ImageBitmap>()
     private var bound = false
@@ -277,7 +280,7 @@ class ProviderConnection(
                     .coerceAtMost(MAX_PEEK_MS)
                 request(PluginRequest.Peek(key, duration, sticky = false))
             }
-            HostRequestType.EXPAND -> if (allowPopup(MIN_EXPAND_GAP_MS)) request(PluginRequest.Expand(key, sticky = false))
+            HostRequestType.EXPAND -> if (allowPopup(expandGapMs)) request(PluginRequest.Expand(key, sticky = false))
             HostRequestType.COLLAPSE, HostRequestType.DISMISS -> request(PluginRequest.Collapse(key))
             HostRequestType.OPEN_APP -> {
                 openApp()
@@ -390,6 +393,7 @@ class ProviderConnection(
         const val MIN_UPDATE_GAP_MS = 150L
         const val MIN_PEEK_GAP_MS = 10_000L
         const val MIN_EXPAND_GAP_MS = 30_000L
+        const val AIRSYNC_EXPAND_GAP_MS = 2_000L
         const val MAX_PEEK_MS = 8_000L
     }
 }

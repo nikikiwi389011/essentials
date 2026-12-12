@@ -54,6 +54,8 @@ data class IslandCellPayload(
     val key: String = "",
     val iconId: String? = null,
     val text: String? = null,
+    // 0 to 100, drawn as a bar before the text. Older versions of Essentials leave it out.
+    val level: Int? = null,
     val tone: String = IslandTone.ACCENT,
     val soloOnly: Boolean = false,
 )
