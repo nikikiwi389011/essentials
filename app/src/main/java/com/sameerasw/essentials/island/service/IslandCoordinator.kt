@@ -665,7 +665,7 @@ class IslandCoordinator(
             focusedKey = { controller.state.value.focusedKey },
         )
         latestItems.clear()
-        IslandMacBridge.sync(settings)
+        IslandMacBridge.sync(service, settings)
         userPriorities = resolvePriorities()
         plugins.forEach { plugin ->
             plugin.start(context)
@@ -1181,7 +1181,7 @@ class IslandCoordinator(
                 syncGestureHitbox()
             }
             SettingsRepository.KEY_ISLAND_PREFER_STILL -> pokeStillness()
-            SettingsRepository.KEY_ISLAND_MAC -> if (running) IslandMacBridge.sync(settings)
+            SettingsRepository.KEY_ISLAND_MAC -> if (running) IslandMacBridge.sync(service, settings)
             SettingsRepository.KEY_ISLAND_PRIORITY_ORDER, SettingsRepository.KEY_ISLAND_PROVIDERS -> if (running) reloadPriorities()
             SettingsRepository.KEY_ISLAND_DYNAMIC_HIDE_STATUS_BAR, SettingsRepository.KEY_ISLAND_COMPACT_HIDE_STATUS_BAR,
             SettingsRepository.KEY_ISLAND_HIDE_ICONS_ENABLED, SettingsRepository.KEY_ISLAND_HIDE_ICONS -> syncStatusBar()

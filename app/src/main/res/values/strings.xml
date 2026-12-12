@@ -3642,7 +3642,9 @@
     <string name="island_live_updates_title">Live updates</string>
     <string name="island_live_updates_count_title">Live updates count</string>
     <string name="island_mac_title">Show on Mac</string>
-    <string name="island_mac_desc">Show timers, live updates, navigation and events in AirSync\'s Mac menu. Needs AirSync\'s ADB connection</string>
+    <string name="island_mac_desc">Show timers, live updates, navigation and events in AirSync\'s Mac menu, and let it sync likes and Do Not Disturb and ring this phone. Needs AirSync\'s ADB connection</string>
+    <string name="find_phone_title">Find my phone</string>
+    <string name="find_phone_text">Your Mac is ringing this phone</string>
     <string name="island_mac_navigation">Navigation</string>
     <string name="island_ongoing_apps_title">Other ongoing notifications</string>
     <string name="island_ongoing_apps_desc">Show ongoing notifications from the selected apps as live updates, even when they aren\'t marked as one</string>
