@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.util.Log
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -50,6 +51,9 @@ class IslandWindowHost(
     private var gestureAdded = false
     private var gestureTouching = false
 
+    /** Something is dragged on the phone. It goes through the island, as another app's window below may take it. */
+    private var dragging = false
+
     // Fired for touches anywhere outside the island, via FLAG_WATCH_OUTSIDE_TOUCH.
     var onOutsideTouch: (() -> Unit)? = null
 
@@ -80,7 +84,30 @@ class IslandWindowHost(
         }
         composeView = compose
         drawRect = rect
+        compose.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> setDragging(true)
+                DragEvent.ACTION_DRAG_ENDED -> setDragging(false)
+            }
+            true
+        }
+        // It wouldn't hear about the end anymore.
+        compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) = setDragging(false)
+        })
         return true
+    }
+
+    private fun setDragging(active: Boolean) {
+        if (dragging == active) return
+        dragging = active
+        layoutTouchWindow()
+    }
+
+    private fun WindowManager.LayoutParams.letDragsThrough() {
+        val none = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        flags = if (dragging) flags or none else flags and none.inv()
     }
 
     fun updateGeometry(geometry: CameraGeometry) {
@@ -195,6 +222,7 @@ class IslandWindowHost(
         lp.height = (geo.compactHeight + 8 * density).roundToInt()
         lp.x = (geo.centerX - width / 2f).roundToInt()
         lp.y = geo.surfaceTop.roundToInt()
+        lp.letDragsThrough()
         val view = gestureView ?: View(context).also { v ->
             v.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
@@ -234,6 +262,7 @@ class IslandWindowHost(
         lp.y = draw.top + bounds.top - touchPad
         lp.width = bounds.width + touchPad * 2
         lp.height = bounds.height + touchPad * 2
+        lp.letDragsThrough()
         val view = touchView ?: View(context).also { v ->
             v.setOnTouchListener { _, event -> forward(event) }
             touchView = v
