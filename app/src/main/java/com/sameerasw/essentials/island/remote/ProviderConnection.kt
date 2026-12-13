@@ -312,6 +312,8 @@ class ProviderConnection(
 
     override val chip: Boolean get() = info.packageName in ProviderTrustStore(settings).chipped()
 
+    override val mayHideOthers: Boolean get() = info.packageName == AirSyncLink.PACKAGE
+
     override fun namespaced(rawKey: String): String = "${info.packageName}:$rawKey"
 
     override fun invoke(action: IslandAction, itemKey: String, siblings: Set<String>): Boolean {

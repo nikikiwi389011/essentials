@@ -413,23 +413,25 @@ class IslandController(
         }
         if (peekKey != null && items[peekKey]?.line == null) cancelPeek()
 
-        val liveProgress = items.values.any { item ->
+        val compactItems = items.values.firstOrNull { it.hidesOthers && it.compactVisible }?.let(::listOf) ?: items.values
+
+        val liveProgress = compactItems.any { item ->
             item.sideBubble?.let { it.priority == SideBubblePriority.PROGRESS && !it.whenOccupiedOnly && it.icons.isNotEmpty() } == true
         }
-        val mediaItem = items.values.firstOrNull { it.sideBubble?.priority == SideBubblePriority.MEDIA }
+        val mediaItem = compactItems.firstOrNull { it.sideBubble?.priority == SideBubblePriority.MEDIA }
         val mediaBubble = mediaItem?.sideBubble?.takeIf { secondaryBubbleEnabled && !liveProgress }
-        val bubbleOwner = items.values
+        val bubbleOwner = compactItems
             .filter { secondaryBubbleEnabled && it.sideBubble != null && it.sideBubble.priority != SideBubblePriority.MEDIA }
             .sortedBy { it.sideBubble!!.priority }
             .firstOrNull { candidate ->
-                !candidate.sideBubble!!.whenOccupiedOnly || items.values.any {
+                !candidate.sideBubble!!.whenOccupiedOnly || compactItems.any {
                     it.key != candidate.key &&
                         it.compactVisible &&
                         it.placement == CompactPlacement.Dynamic &&
                         it.sideBubble?.whenOccupiedOnly != true
                 }
             }
-        val merged = mergedBubble(items, bubbleOwner, mediaBubble)
+        val merged = mergedBubble(compactItems, bubbleOwner, mediaBubble)
         val usesBubbleOnly = merged == null && bubbleOwner?.sideBubble?.whenOccupiedOnly == true
         val anchor = anchorProvider()
         val mirrored = bubbleOnRight && anchor == CameraAnchor.Center
@@ -438,7 +440,7 @@ class IslandController(
         val hubFactor = hub?.let { overlapMinFactor(it.icons) } ?: 0f
         val hubCells = if (hub != null) ceil(hubFactor).toInt() else 0
         val arrangement = CompactLayoutEngine.arrange(
-            items.values.filter {
+            compactItems.filter {
                 it.compactVisible && !(usesBubbleOnly && it.key == bubbleOwner?.key) && !(mediaBubble != null && it.key == mediaItem?.key)
             }.map { item ->
                 CompactEntry(
@@ -497,9 +499,9 @@ class IslandController(
         onStateChanged?.invoke(_state.value)
     }
 
-    private fun mergedBubble(items: Map<String, IslandItem>, owner: IslandItem?, media: SideBubble?): SideBubble? {
+    private fun mergedBubble(items: Collection<IslandItem>, owner: IslandItem?, media: SideBubble?): SideBubble? {
         if (!secondaryBubbleEnabled) return null
-        val progress = items.values
+        val progress = items
             .mapNotNull { it.sideBubble }
             .filter { it.priority == SideBubblePriority.PROGRESS && !it.whenOccupiedOnly && it.icons.isNotEmpty() }
         if (progress.isEmpty() && media == null) return null

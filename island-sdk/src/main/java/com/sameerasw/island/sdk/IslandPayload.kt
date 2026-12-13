@@ -43,6 +43,8 @@ data class IslandItemPayload(
     val priorityOverride: Int? = null,
     val placement: String = IslandPlacement.DYNAMIC,
     val compactVisible: Boolean = true,
+    // Keeps every other item out of the compact pill while this one is in it. Only for AirSync.
+    val hidesOthers: Boolean = false,
     val line: IslandLinePayload? = null,
     val expanded: IslandExpandedPayload? = null,
     val accent: Int? = null,

@@ -27,7 +27,7 @@ class IslandControllerTest {
     private val scheduler = FakeScheduler()
     private val controller = IslandController(scheduler)
 
-    private fun item(key: String, priority: Int = 30, dismissed: () -> Unit = {}) = IslandItem(
+    private fun item(key: String, priority: Int = 30, hidesOthers: Boolean = false, dismissed: () -> Unit = {}) = IslandItem(
         key = key,
         priority = priority,
         placement = CompactPlacement.Dynamic,
@@ -36,6 +36,7 @@ class IslandControllerTest {
         expanded = ExpandedContent { },
         dismissible = true,
         onDismiss = dismissed,
+        hidesOthers = hidesOthers,
     )
 
     private val stage get() = controller.state.value.stage
@@ -98,6 +99,19 @@ class IslandControllerTest {
         controller.expand("notif")
         controller.dismissFocused()
         assertEquals(true, dismissed)
+    }
+
+    @Test fun itemCanHideOthers() {
+        val visible = { controller.state.value.arrangement.visibleItems }
+        controller.setItems("media", listOf(item("media")))
+        controller.setItems("notif", listOf(item("notif", 10)))
+        controller.setItems("drop", listOf(item("drop", 55, hidesOthers = true)))
+        assertEquals(setOf("drop"), visible().toSet())
+        controller.expand("notif")
+        assertEquals("notif", controller.state.value.focusedKey)
+        controller.collapse()
+        controller.setItems("drop", emptyList())
+        assertEquals(setOf("media", "notif"), visible().toSet())
     }
 
     @Test fun suppressionHides() {

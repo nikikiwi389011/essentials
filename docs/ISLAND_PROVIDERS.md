@@ -125,6 +125,7 @@ Rules for publishing:
 | `key` | Unique inside the provider. The host namespaces it with your package |
 | `compact` | 1 or 2 cells. Each has `key`, optional `iconId`, optional `text`, `tone`, `soloOnly` |
 | `compactVisible` | `false` keeps the item out of the compact pill (it can still peek and expand) |
+| `hidesOthers` | `true` keeps every other item out of the compact pill while this one is in it. Only AirSync can use it |
 | `placement` | `dynamic` (default) or `pinned` |
 | `priority` / `priorityOverride` | Base priority, and a temporary one while something is urgent. The user's order from Island settings overrides `priority`, never `priorityOverride` |
 | `line` | `start`, `end`, `iconId`, `tone`. Shown when the item peeks |

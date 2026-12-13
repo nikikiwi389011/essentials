@@ -180,6 +180,8 @@ class IslandItem(
     val updateKey: String? = null,
     
     val compactVisible: Boolean = true,
+    // Keeps every other item out of the compact island while this one is in it. They can still peek and expand.
+    val hidesOthers: Boolean = false,
     val needsCompanyAtCenter: Boolean = false,
     val sideBubble: SideBubble? = null,
     val companionOnly: Boolean = false,
@@ -229,6 +231,7 @@ class IslandItem(
         contentId = contentId,
         updateKey = updateKey,
         compactVisible = true,
+        hidesOthers = hidesOthers,
         needsCompanyAtCenter = needsCompanyAtCenter,
         sideBubble = null,
         companionOnly = companionOnly,
@@ -271,6 +274,7 @@ class IslandItem(
         contentId = contentId,
         updateKey = updateKey,
         compactVisible = compactVisible,
+        hidesOthers = hidesOthers,
         needsCompanyAtCenter = needsCompanyAtCenter,
         sideBubble = sideBubble,
         companionOnly = companionOnly,
