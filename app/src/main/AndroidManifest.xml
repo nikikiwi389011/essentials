@@ -17,6 +17,8 @@
         android:required="false" />
 
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- To stop or snooze a ringing one from the Mac -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />

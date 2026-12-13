@@ -25,11 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sameerasw.essentials.R
+import com.sameerasw.essentials.utils.AppUtil
 import com.sameerasw.essentials.domain.model.NotificationActionItem
 import com.sameerasw.essentials.island.model.IslandExpandedScope
 import com.sameerasw.essentials.island.ui.IslandTextStyles
@@ -166,20 +168,31 @@ fun ProgressExpanded(
 }
 
 /**
- * Draws an app's own expanded notification layout, exactly as the shade does, below the camera.
+ * Draws an app's own expanded notification layout below the camera, with the app's icon beside its first row.
  * It is re-inflated whenever the app posts a new layout; tapping it opens the app.
  */
 @Composable
 private fun MirroredExpanded(remote: RemoteViews, onOpen: () -> Unit, scope: IslandExpandedScope) {
     val spec = scope.spec
-    Column(
+    val sidePadding = spec.expandedPadding + spec.expandedCorner * 0.2f
+    val context = LocalContext.current
+    val icon = remember(remote.`package`) {
+        runCatching { AppUtil.drawableToBitmap(context.packageManager.getApplicationIcon(remote.`package`)) }.getOrNull()
+    }
+    Row(
         Modifier
             .fillMaxWidth()
             .padding(spec.expandedOutset)
+            .padding(horizontal = sidePadding)
             .padding(top = spec.expandedTopPadding + spec.compactHeight, bottom = spec.expandedBottomPadding),
     ) {
+        icon?.let {
+            // As high as the first row of the layout, so both are centred on the same line.
+            Box(Modifier.height(MIRRORED_ROW), contentAlignment = Alignment.Center) { IslandBitmap(it, 40.dp) }
+            Spacer(Modifier.width(12.dp))
+        }
         AndroidView(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             factory = { context ->
                 FrameLayout(context).apply {
                     setOnClickListener {
@@ -193,10 +206,7 @@ private fun MirroredExpanded(remote: RemoteViews, onOpen: () -> Unit, scope: Isl
                     frame.tag = remote
                     frame.removeAllViews()
                     runCatching { remote.apply(frame.context, frame) }
-                        .onSuccess {
-                            frame.addView(it)
-                            showAppIcon(it, remote.`package`)
-                        }
+                        .onSuccess { frame.addView(it) }
                         .onFailure { Log.w("ProgressExpanded", "Couldn't draw mirrored notification", it) }
                 }
             },
@@ -204,26 +214,7 @@ private fun MirroredExpanded(remote: RemoteViews, onOpen: () -> Unit, scope: Isl
     }
 }
 
-/**
- * Outside the shade the header's icon slot loses the notification colour and draws a pale, hard to
- * see glyph. Put the app's own launcher icon there, as the shade shows it.
- */
-private fun showAppIcon(root: android.view.View, packageName: String) {
-    val id = root.resources.getIdentifier("icon", "id", "android").takeIf { it != 0 } ?: return
-    val slot = root.findViewById<android.widget.ImageView>(id) ?: return
-    val icon = runCatching { root.context.packageManager.getApplicationIcon(packageName) }.getOrNull() ?: return
-    slot.background = null
-    slot.imageTintList = null
-    slot.colorFilter = null
-    slot.setPadding(0, 0, 0, 0)
-    slot.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-    // A plain bitmap, so the slot can't restyle an adaptive icon (it drops the coloured background).
-    val size = 192
-    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-    icon.setBounds(0, 0, size, size)
-    icon.draw(android.graphics.Canvas(bitmap))
-    slot.setImageBitmap(bitmap)
-}
+private val MIRRORED_ROW = 48.dp
 
 /**
  * Android 16's segmented progress (ProgressStyle): each segment in its own colour, dimmed past the

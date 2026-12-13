@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import android.widget.TextView
 import android.util.Log
 import com.sameerasw.essentials.services.NotificationListener
 import java.util.concurrent.ConcurrentHashMap
@@ -37,7 +38,14 @@ object OngoingLiveUpdateApps {
         val titleIconViewName: String? = null,
         // Show the notification's own expanded layout in the expanded island, as the shade draws it.
         val mirrorExpanded: Boolean = false,
+        // Resource names of the rest of that layout, so the Mac's card can look the same.
+        val details: DetailViews? = null,
     )
+
+    class DetailViews(val overline: String, val bar: String, val start: String, val end: String)
+
+    /** The small line above the title, the app's own progress bar, and the two texts below it. */
+    class Details(val overline: String?, val bar: Bitmap?, val start: String?, val end: String?)
 
     val all: List<App> = listOf(
         // Transit: the "GO" trip guidance notification ("Go in 3 minutes"), drawn with a custom view.
@@ -50,6 +58,8 @@ object OngoingLiveUpdateApps {
             // The current step's mode icon (walking figure, bus, ...) next to "Go now".
             titleIconViewName = "image",
             mirrorExpanded = true,
+            // The trip bar with your avatar on it, then "Arrive at 1:09 PM" and "31 min".
+            details = DetailViews("previous_instruction", "timebarContainer", "leftTextView", "rightTextView"),
         ),
     )
 
@@ -64,30 +74,37 @@ object OngoingLiveUpdateApps {
     }
 
     private const val TAG = "OngoingLiveUpdateApps"
+
+    // About as wide as the Mac's card shows the progress bar.
+    private const val LAYOUT_WIDTH_DP = 260
     private val badges = ConcurrentHashMap<String, Bitmap>()
     private val titleIcons = ConcurrentHashMap<String, Bitmap>()
+    private val details = ConcurrentHashMap<String, Details>()
 
     fun badge(key: String): Bitmap? = badges[key]
 
     fun titleIcon(key: String): Bitmap? = titleIcons[key]
 
+    fun details(key: String): Details? = details[key]
+
     /**
-     * The expanded layout the notification shade shows for [sbn], header included, for apps that
-     * want their notification mirrored. Rebuilt from the notification with Android's own template,
-     * falling back to the app's bare custom view.
+     * The app's own expanded layout for [sbn], for apps that want their notification mirrored, without
+     * Android's header around it. Rebuilt with Android's own template if the notification has none.
      */
     fun expandedView(context: Context, sbn: StatusBarNotification): RemoteViews? {
         if (byPackage[sbn.packageName]?.mirrorExpanded != true) return null
         @Suppress("DEPRECATION")
-        return runCatching { Notification.Builder.recoverBuilder(context, sbn.notification).createBigContentView() }
+        return sbn.notification.bigContentView ?: runCatching {
+            Notification.Builder.recoverBuilder(context, sbn.notification).createBigContentView()
+        }
             .onFailure { Log.w(TAG, "Couldn't rebuild ${sbn.packageName} expanded view", it) }
             .getOrNull()
-            ?: sbn.notification.bigContentView
     }
 
     fun onRemoved(key: String) {
         badges.remove(key)
         titleIcons.remove(key)
+        details.remove(key)
     }
 
     /** Renders the app's badge view from its custom layout. Inflating RemoteViews needs the main thread. */
@@ -101,6 +118,9 @@ object OngoingLiveUpdateApps {
                 val root = layout(context, remote)
                 store(badges, sbn.key, app.badgeViewName?.let { drawView(root, it) })
                 store(titleIcons, sbn.key, app.titleIconViewName?.let { drawView(root, it) })
+                app.details?.let { names ->
+                    details[sbn.key] = Details(textOf(root, names.overline), drawView(root, names.bar), textOf(root, names.start), textOf(root, names.end))
+                }
             }.onFailure { Log.w(TAG, "Couldn't render ${sbn.packageName} views", it) }
             NotificationListener.instance?.refreshProgressNow()
         }
@@ -114,7 +134,7 @@ object OngoingLiveUpdateApps {
     // Inflates and lays out the custom view off-screen so its pieces can be drawn.
     private fun layout(context: Context, remote: RemoteViews): View {
         val root = remote.apply(context, FrameLayout(context))
-        val width = context.resources.displayMetrics.widthPixels
+        val width = (LAYOUT_WIDTH_DP * context.resources.displayMetrics.density).toInt()
         root.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -122,6 +142,9 @@ object OngoingLiveUpdateApps {
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
         return root
     }
+
+    private fun textOf(root: View, viewName: String): String? =
+        (find(root, viewName) as? TextView)?.takeIf { it.visibility == View.VISIBLE }?.text?.toString()?.takeIf { it.isNotBlank() }
 
     private fun drawView(root: View, viewName: String): Bitmap? {
         val target = find(root, viewName) ?: return null

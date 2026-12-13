@@ -36,6 +36,7 @@ fun IslandLiveUpdatesOptionsBottomSheet(onDismissRequest: () -> Unit) {
     val settings = remember { SettingsRepository(context) }
     var count by remember { mutableIntStateOf(settings.getIslandLiveUpdatesCount()) }
     var ongoingApps by remember { mutableStateOf(settings.isIslandOngoingAppsEnabled()) }
+    var showAlerts by remember { mutableStateOf(settings.isIslandLiveUpdatesAlertsEnabled()) }
     var showAppSelectionSheet by remember { mutableStateOf(false) }
 
     EssentialsBottomSheet(onDismissRequest = onDismissRequest) {
@@ -79,7 +80,17 @@ fun IslandLiveUpdatesOptionsBottomSheet(onDismissRequest: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_notifications_unread_24,
+                    title = stringResource(R.string.island_live_updates_alerts_title),
+                    description = stringResource(R.string.island_live_updates_alerts_desc),
+                    isChecked = showAlerts,
+                    onCheckedChange = { checked ->
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        showAlerts = checked
+                        settings.setIslandLiveUpdatesAlertsEnabled(checked)
+                    },
+                )
             }
 
             RoundedCardContainer(spacing = 2.dp, cornerRadius = 24.dp) {

@@ -31,6 +31,7 @@ import com.sameerasw.essentials.island.ui.components.RollingText
 import com.sameerasw.essentials.services.NotificationListener
 import com.sameerasw.essentials.utils.AppUtil
 import com.sameerasw.essentials.utils.CarConnectionMonitor
+import com.sameerasw.essentials.utils.notification.LiveUpdateAlerts
 
 class NavigationPlugin : BaseIslandPlugin() {
     override val id = "navigation"
@@ -49,7 +50,14 @@ class NavigationPlugin : BaseIslandPlugin() {
 
     private val trigger = NavigationTrigger()
 
-    private val endRoute = Runnable { trigger.reset() }
+    // For the Mac, which shows every new direction and again close to the turn, whatever the Island is set to do.
+    private val macTrigger = NavigationTrigger()
+    private var macAlerts = 0
+
+    private val endRoute = Runnable {
+        trigger.reset()
+        macTrigger.reset()
+    }
 
     private val clearData = Runnable {
         data = null
@@ -114,6 +122,17 @@ class NavigationPlugin : BaseIslandPlugin() {
         }
         c.mainHandler.removeCallbacks(clearData)
         data = stable
+        val macAction = macTrigger.decide(
+            instruction = stable.instruction.orEmpty(),
+            turned = turned,
+            meters = NavigationParser.meters(stable.distance),
+            threshold = settings.getIslandNavigationExpandDistance(),
+            onNew = SettingsRepository.ISLAND_NAVIGATION_ON_NEW_EXPAND,
+            canPeek = false,
+            canExpand = true,
+            now = System.currentTimeMillis(),
+        )
+        if (macAction != NavigationTrigger.Action.None) macAlerts++
         render()
         c.mainHandler.removeCallbacks(endRoute)
         if (!enabled()) return
@@ -194,6 +213,7 @@ class NavigationPlugin : BaseIslandPlugin() {
                         packageName = d.packageName,
                         icon = d.maneuver,
                         iconIsGlyph = true,
+                        alerts = macAlerts + LiveUpdateAlerts.count(d.key),
                         actions = listOfNotNull(
                             d.exitIntent?.let { MacAction(context.getString(R.string.action_stop)) { exit(d) } },
                         ),

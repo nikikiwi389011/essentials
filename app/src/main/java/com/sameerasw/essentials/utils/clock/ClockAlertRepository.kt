@@ -21,18 +21,25 @@ data class ClockAlert(
     val postedAt: Long,
 )
 
-/** Tracks ringing alarm / finished timer notifications from supported clock apps (currently Samsung Clock). */
+/** Tracks ringing alarm / finished timer notifications from supported clock apps . */
 object ClockAlertRepository {
     private val tracked = LinkedHashMap<String, ClockAlert>()
     private val _alerts = MutableStateFlow<List<ClockAlert>>(emptyList())
     val alerts: StateFlow<List<ClockAlert>> = _alerts.asStateFlow()
 
+    /** Clock apps post these with the alarm category and a full-screen alert, and keep them until it's stopped. */
+    fun isAlert(sbn: StatusBarNotification): Boolean {
+        if (SamsungClock.isPackage(sbn)) return SamsungClock.isAlert(sbn)
+        val n = sbn.notification ?: return false
+        return sbn.isOngoing && n.category == Notification.CATEGORY_ALARM && n.fullScreenIntent != null
+    }
+
     fun isCandidate(sbn: StatusBarNotification): Boolean =
-        SamsungClock.isAlert(sbn) || synchronized(this) { tracked.containsKey(sbn.key) }
+        isAlert(sbn) || synchronized(this) { tracked.containsKey(sbn.key) }
 
     @Synchronized
     fun onPosted(sbn: StatusBarNotification) {
-        if (!SamsungClock.isAlert(sbn)) {
+        if (!isAlert(sbn)) {
             remove(sbn.key)
             return
         }
@@ -43,7 +50,9 @@ object ClockAlertRepository {
             packageName = sbn.packageName,
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() },
             text = (extras.getCharSequence(Notification.EXTRA_TEXT) ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
-                ?.toString()?.takeIf { it.isNotBlank() },
+                ?.toString()?.takeIf { it.isNotBlank() }
+                // "Alarm set for 12:17 PM. Select to cancel."
+                ?.takeIf { !SamsungClock.isPackage(sbn) },
             isTimer = SamsungClock.isTimerAlert(sbn),
             actions = n.actions.orEmpty().mapNotNull { a ->
                 val title = a.title?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null

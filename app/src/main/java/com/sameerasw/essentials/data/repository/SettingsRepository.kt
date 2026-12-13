@@ -926,6 +926,7 @@ class SettingsRepository(
         const val ISLAND_NOTIF_PEEK_STYLE_EXPANDED = "expanded"
         const val KEY_ISLAND_NOTIF_KEEP_PROGRESS = "island_notif_keep_progress"
         const val KEY_ISLAND_LIVE_UPDATES_COUNT = "island_live_updates_count"
+        const val KEY_ISLAND_LIVE_UPDATES_ALERTS = "island_live_updates_alerts"
         const val KEY_ISLAND_LIVE_UPDATES_EXPANDED = "island_live_updates_expanded"
         const val KEY_ISLAND_COMPAT_APP_PREFIX = "island_compat_app_"
         const val KEY_ISLAND_NOTIF_QUEUE = "island_notif_queue"
@@ -5364,6 +5365,9 @@ class SettingsRepository(
 
     fun getIslandLiveUpdatesCount(): Int = getInt(KEY_ISLAND_LIVE_UPDATES_COUNT, 3).coerceIn(1, 3)
     fun setIslandLiveUpdatesCount(count: Int) = putInt(KEY_ISLAND_LIVE_UPDATES_COUNT, count.coerceIn(1, 3))
+
+    fun isIslandLiveUpdatesAlertsEnabled(): Boolean = getBoolean(KEY_ISLAND_LIVE_UPDATES_ALERTS, true)
+    fun setIslandLiveUpdatesAlertsEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_LIVE_UPDATES_ALERTS, enabled)
 
     fun isIslandLiveUpdatesExpandedEnabled(): Boolean = getBoolean(KEY_ISLAND_LIVE_UPDATES_EXPANDED, false)
     fun setIslandLiveUpdatesExpandedEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_LIVE_UPDATES_EXPANDED, enabled)

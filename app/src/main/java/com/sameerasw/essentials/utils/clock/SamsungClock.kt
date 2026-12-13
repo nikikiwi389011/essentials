@@ -38,13 +38,14 @@ object SamsungClock {
     fun isPackage(sbn: StatusBarNotification): Boolean = sbn.packageName == PACKAGE
 
     /**
-     * A ringing alarm or a finished ("time's up") timer. These are alarm-category
-     * notifications that launch the full-screen alert activity.
+     * A ringing alarm or a finished ("time's up") timer. Both use the same channel. One UI 9 gives them
+     * no full-screen intent and no buttons.
      */
     fun isAlert(sbn: StatusBarNotification): Boolean {
         if (!isPackage(sbn)) return false
         val n = sbn.notification ?: return false
-        return n.category == Notification.CATEGORY_ALARM && n.fullScreenIntent != null
+        return n.category == Notification.CATEGORY_ALARM &&
+            (n.fullScreenIntent != null || n.channelId.orEmpty().contains("firing", ignoreCase = true))
     }
 
     /**
@@ -75,6 +76,10 @@ object SamsungClock {
     /** Best-effort guess at whether an alert is a finished timer rather than an alarm. */
     fun isTimerAlert(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
+        // Its channel is named after both, but only alarms are in a group.
+        if (isPackage(sbn) && n?.channelId.orEmpty().contains("firing", ignoreCase = true)) {
+            return !n?.group.orEmpty().contains("alarm", ignoreCase = true)
+        }
         return listOfNotNull(n?.channelId, sbn.tag, n?.group).any { it.contains("timer", ignoreCase = true) }
     }
 }

@@ -34,6 +34,12 @@ class MacItem(
     val iconIsGlyph: Boolean = false,
     val titleIcon: Bitmap? = null,
     val textBadge: Bitmap? = null,
+    // For a card that looks like the app's own: its icon, a line above the title, its progress bar, and the texts below.
+    val appIcon: Bitmap? = null,
+    val overline: String? = null,
+    val bar: Bitmap? = null,
+    val footStart: String? = null,
+    val footEnd: String? = null,
     val progress: Float? = null,
     val indeterminate: Boolean = false,
     val segments: List<ProgressSegment> = emptyList(),
@@ -43,5 +49,7 @@ class MacItem(
     val until: Long? = null,
     // Needs attention now: a ringing alarm or finished timer.
     val ringing: Boolean = false,
+    // Goes up when the app alerts about a change, such as the next turn.
+    val alerts: Int = 0,
     val actions: List<MacAction> = emptyList(),
 )

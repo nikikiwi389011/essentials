@@ -33,6 +33,8 @@ data class ProgressNotificationData(
     val textBadge: Bitmap? = null,
     // Image shown before `title`, e.g. Transit's walk/bus mode icon.
     val titleIcon: Bitmap? = null,
+    // The rest of a compatible app's layout, for the Mac.
+    val details: com.sameerasw.essentials.utils.notification.OngoingLiveUpdateApps.Details? = null,
     // The notification's own expanded layout, shown as-is in the expanded island (e.g. Transit).
     val expandedView: android.widget.RemoteViews? = null,
     // A clock shown with the progress bar, e.g. a workout's elapsed time or an ETA countdown.

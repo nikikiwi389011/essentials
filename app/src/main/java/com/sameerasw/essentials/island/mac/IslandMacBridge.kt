@@ -17,7 +17,7 @@ import java.util.WeakHashMap
 /**
  * Gives the Island's items to AirSync, which shows them on the Mac, and runs the buttons pressed there.
  * AirSync connects through [IslandItemsService]. Messages are JSON:
- * - to AirSync: `icon` (a PNG, once per connection) and `items` (everything shown now)
+ * - to AirSync: `icon` (a PNG, again only after items without it) and `items` (everything shown now)
  * - from AirSync: an action, with the item's id and the index and title of its button
  *
  * Nothing is prepared while AirSync isn't connected. Main thread only.
@@ -57,8 +57,12 @@ object IslandMacBridge {
     }
 
     /** Called with every set of items an Island plugin publishes. */
-    fun onItems(pluginId: String, items: List<IslandItem>) {
-        val next = items.flatMap { it.macItems }
+    fun onItems(pluginId: String, items: List<IslandItem>) = set(pluginId, items.flatMap { it.macItems })
+
+    /** Ringing alarms and timers, which the Mac also shows if the phone leaves them to the clock app. */
+    fun onRinging(items: List<MacItem>) = set("ringing", items)
+
+    private fun set(pluginId: String, next: List<MacItem>) {
         if (next.isEmpty() && pluginId !in byPlugin) return
         if (next.isEmpty()) byPlugin.remove(pluginId) else byPlugin[pluginId] = next
         push()
@@ -87,6 +91,8 @@ object IslandMacBridge {
                 JSONObject().put("type", "items").put("v", VERSION).put("now", System.currentTimeMillis()).put("items", list),
             )
             client.lastItems = items
+            // The Mac drops the ones it no longer needs too.
+            client.sentIcons.retainAll(used.keys)
         } catch (e: RemoteException) {
             Log.w(TAG, "AirSync is gone", e)
             this.client = null
@@ -113,6 +119,11 @@ object IslandMacBridge {
             put("glyph", item.iconIsGlyph)
             putOpt("titleIcon", iconId(item.titleIcon))
             putOpt("badge", iconId(item.textBadge))
+            putOpt("appIcon", iconId(item.appIcon))
+            putOpt("overline", item.overline)
+            putOpt("bar", iconId(item.bar))
+            putOpt("footStart", item.footStart)
+            putOpt("footEnd", item.footEnd)
             item.progress?.let { put("progress", it.coerceIn(0f, 1f).toDouble()) }
             put("indeterminate", item.indeterminate)
             if (item.segments.isNotEmpty()) {
@@ -135,6 +146,7 @@ object IslandMacBridge {
             putOpt("at", item.at)
             putOpt("until", item.until)
             put("ringing", item.ringing)
+            if (item.alerts > 0) put("alerts", item.alerts)
             put("actions", JSONArray(item.actions.map { it.title }))
         }
     }

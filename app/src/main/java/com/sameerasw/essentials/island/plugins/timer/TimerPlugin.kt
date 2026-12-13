@@ -217,7 +217,10 @@ class TimerPlugin : BaseIslandPlugin() {
                 },
                 onOpen = { if (!sendPendingIntent(context, entry.contentIntent)) launchPackage(context, entry.packageName) },
                 sourcePackage = entry.packageName,
-            ).also { item -> item.macItems = entries.map(::macItem) },
+            ).also { item ->
+                // A finished one rings, which AlarmPlugin sends.
+                item.macItems = entries.filterNot { it.countDown && it.displayMillis() <= 0L }.map(::macItem)
+            },
         )
     }
 

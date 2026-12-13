@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import com.sameerasw.essentials.R
 import com.sameerasw.essentials.data.repository.SettingsRepository
+import com.sameerasw.essentials.island.mac.IslandMacBridge
 import com.sameerasw.essentials.island.mac.MacAction
 import com.sameerasw.essentials.island.mac.MacItem
 import com.sameerasw.essentials.island.mac.MacItemKind
@@ -47,7 +48,9 @@ import com.sameerasw.essentials.island.ui.components.IslandIcon
 import com.sameerasw.essentials.island.ui.components.MarqueeText
 import com.sameerasw.essentials.utils.CalendarEventUtil
 import com.sameerasw.essentials.utils.clock.ClockAlert
+import com.sameerasw.essentials.utils.clock.ClockAlertDismisser
 import com.sameerasw.essentials.utils.clock.ClockAlertRepository
+import com.sameerasw.essentials.utils.clock.SamsungClock
 import android.provider.AlarmClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -73,9 +76,12 @@ class AlarmPlugin : BaseIslandPlugin() {
     private var registered = false
     private val recheck = Runnable { render() }
 
-    // Ringing alarm / finished timer from a supported clock app (Samsung Clock); shown in place of the upcoming alarm.
+    // Ringing alarm / finished timer; shown in place of the upcoming alarm.
     private var ringing: ClockAlert? = null
     private var alertObserver: Job? = null
+
+    // Also if the clock app shows it. Samsung already plans the snooze then, which would look like another alarm.
+    private var isRinging = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) = render()
@@ -84,7 +90,10 @@ class AlarmPlugin : BaseIslandPlugin() {
     override fun onStart() {
         alertObserver = ctx?.scope?.launch {
             ClockAlertRepository.alerts.collect { alerts ->
-                val next = alerts.maxByOrNull { it.postedAt }
+                IslandMacBridge.onRinging(alerts.filter { settings.isIslandAlarmAppAllowed(it.packageName) }.map(::ringingMacItem))
+                isRinging = alerts.isNotEmpty()
+                // Samsung already shows its own over everything.
+                val next = alerts.filter { it.packageName != SamsungClock.PACKAGE }.maxByOrNull { it.postedAt }
                 val fresh = next != null && next.key != ringing?.key && settings.isIslandAlarmAppAllowed(next.packageName)
                 ringing = next
                 render()
@@ -109,6 +118,8 @@ class AlarmPlugin : BaseIslandPlugin() {
         alertObserver?.cancel()
         alertObserver = null
         ringing = null
+        isRinging = false
+        IslandMacBridge.onRinging(emptyList())
         ctx?.mainHandler?.removeCallbacks(recheck)
         if (registered) {
             try {
@@ -182,7 +193,7 @@ class AlarmPlugin : BaseIslandPlugin() {
                 },
                 onOpen = { openUpcoming(info) },
             ).also { item ->
-                item.macItems = listOf(MacItem(id = ITEM_KEY, kind = MacItemKind.ALARM, title = title, at = info.triggerTime))
+                if (!isRinging) item.macItems = listOf(MacItem(id = ITEM_KEY, kind = MacItemKind.ALARM, title = title, at = info.triggerTime))
             },
         )
     }
@@ -200,7 +211,7 @@ class AlarmPlugin : BaseIslandPlugin() {
 
     private fun publishRinging(alert: ClockAlert) {
         val icon = if (alert.isTimer) R.drawable.rounded_timer_24 else R.drawable.rounded_alarm_24
-        val title = alert.title ?: context.getString(if (alert.isTimer) R.string.island_timer_default else R.string.island_show_alarm_title)
+        val title = titleOf(alert)
         val nowMs = System.currentTimeMillis()
         val now = NextAlarm.format(context, nowMs, withPeriod = true)
         // Keep the shown clock time current while it rings.
@@ -231,21 +242,29 @@ class AlarmPlugin : BaseIslandPlugin() {
                 onOpen = open,
                 sourcePackage = alert.packageName,
                 contentId = alert.key,
-            ).also { item ->
-                item.macItems = listOf(
-                    MacItem(
-                        id = "$ITEM_KEY:${alert.key}",
-                        kind = if (alert.isTimer) MacItemKind.TIMER else MacItemKind.ALARM,
-                        title = title,
-                        text = alert.text,
-                        packageName = alert.packageName,
-                        ringing = true,
-                        actions = alert.actions.take(3).map { action -> MacAction(action.title) { action.perform(context) } },
-                    ),
-                )
-            },
+            ),
         )
     }
+
+    private fun ringingMacItem(alert: ClockAlert) = MacItem(
+        id = "$ITEM_KEY:${alert.key}",
+        kind = if (alert.isTimer) MacItemKind.TIMER else MacItemKind.ALARM,
+        title = titleOf(alert),
+        text = alert.text,
+        packageName = alert.packageName,
+        ringing = true,
+        actions = if (alert.actions.isNotEmpty()) {
+            alert.actions.take(3).map { action -> MacAction(action.title) { action.perform(context) } }
+        } else {
+            listOfNotNull(
+                MacAction(context.getString(R.string.island_alarm_snooze)) { ClockAlertDismisser.snooze(context, alert) }.takeIf { !alert.isTimer },
+                MacAction(context.getString(R.string.action_stop)) { ClockAlertDismisser.stop(context, alert) },
+            )
+        },
+    )
+
+    private fun titleOf(alert: ClockAlert): String =
+        alert.title ?: context.getString(if (alert.isTimer) R.string.island_timer_default else R.string.island_show_alarm_title)
 
     @Composable
     private fun RingingExpanded(alert: ClockAlert, icon: Int, title: String, time: String, scope: IslandExpandedScope, open: () -> Unit) {

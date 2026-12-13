@@ -23,6 +23,7 @@ import com.sameerasw.essentials.utils.chronometer.ChronometerRepository
 import com.sameerasw.essentials.utils.clock.ClockAlertRepository
 import com.sameerasw.essentials.utils.clock.SamsungClock
 import com.sameerasw.essentials.utils.notification.OngoingLiveUpdateApps
+import com.sameerasw.essentials.utils.notification.LiveUpdateAlerts
 import com.sameerasw.essentials.utils.notification.LiveUpdateDetails
 import com.sameerasw.essentials.utils.notification.NowBar
 import com.sameerasw.essentials.utils.call.CallNotificationParser
@@ -332,6 +333,10 @@ class NotificationListener : NotificationListenerService() {
         }
         return false
     }
+
+    private fun channelOf(sbn: StatusBarNotification, rankingMap: RankingMap?): android.app.NotificationChannel? = runCatching {
+        Ranking().takeIf { (rankingMap ?: currentRanking)?.getRanking(sbn.key, it) == true }?.channel
+    }.getOrNull()
 
     // Do Not Disturb holds this notification back or suppresses its peek; apps and conversations allowed through still pass.
     fun isBlockedByDnd(
@@ -1110,6 +1115,7 @@ class NotificationListener : NotificationListenerService() {
         if (CallNotificationParser.isCall(sbn)) CallStateRepository.onCallNotificationPosted(applicationContext, sbn)
         if (ChronometerRepository.isCandidate(sbn)) ChronometerRepository.onPosted(applicationContext, sbn)
         if (ClockAlertRepository.isCandidate(sbn)) ClockAlertRepository.onPosted(sbn)
+        if (sbn.isOngoing) LiveUpdateAlerts.onPosted(sbn, channelOf(sbn, rankingMap), isBlockedByDnd(sbn, rankingMap))
         OngoingLiveUpdateApps.onPosted(applicationContext, sbn, SettingsRepository(applicationContext))
         if (NowBar.matches(sbn)) ChronometerRepository.captureNowBarTimer(applicationContext, sbn)
         if (isOngoingScreenCaptureNotification(sbn)) {
@@ -1533,6 +1539,9 @@ class NotificationListener : NotificationListenerService() {
         if (CallNotificationParser.isCall(sbn)) CallStateRepository.onCallNotificationPosted(applicationContext, sbn)
         if (ChronometerRepository.isCandidate(sbn)) ChronometerRepository.onPosted(applicationContext, sbn)
         if (ClockAlertRepository.isCandidate(sbn)) ClockAlertRepository.onPosted(sbn)
+        // Android doesn't rank snoozed ones, so it can't say whether Do Not Disturb would hold this one back.
+        val isBlocked = currentInterruptionFilter > INTERRUPTION_FILTER_ALL
+        LiveUpdateAlerts.onPosted(sbn, channelOf(sbn, null), isBlocked)
         scheduleProgressRefresh()
     }
 
@@ -1541,6 +1550,7 @@ class NotificationListener : NotificationListenerService() {
         CallStateRepository.onCallNotificationRemoved(sbn.key)
         ChronometerRepository.onRemoved(sbn.key)
         ClockAlertRepository.onRemoved(sbn.key)
+        LiveUpdateAlerts.onRemoved(sbn.key)
         scheduleProgressRefresh()
     }
 
@@ -1552,6 +1562,7 @@ class NotificationListener : NotificationListenerService() {
         CallStateRepository.onCallNotificationRemoved(sbn.key)
         ChronometerRepository.onRemoved(sbn.key)
         ClockAlertRepository.onRemoved(sbn.key)
+        LiveUpdateAlerts.onRemoved(sbn.key)
         OngoingLiveUpdateApps.onRemoved(sbn.key)
         unreadNotifications.remove(sbn.key)
         WatchNotificationSyncManager.onNotificationRemoved(applicationContext, sbn.key)
@@ -1997,6 +2008,7 @@ class NotificationListener : NotificationListenerService() {
             iconIsGlyph = iconIsGlyph,
             textBadge = OngoingLiveUpdateApps.badge(sbn.key),
             titleIcon = OngoingLiveUpdateApps.titleIcon(sbn.key),
+            details = OngoingLiveUpdateApps.details(sbn.key),
             expandedView = OngoingLiveUpdateApps.expandedView(applicationContext, sbn),
             isSilent = !isLiveUpdateLike(sbn) && !isFakeLiveUpdate(sbn) && isSilentNotification(sbn),
             hasProgress = hasProgress,
@@ -2239,9 +2251,9 @@ class NotificationListener : NotificationListenerService() {
         return sbn.isOngoing && settings.isIslandShowNavigationEnabled() && isNavigationNotification(sbn)
     }
 
-    // Ringing alarms / finished timers from Samsung Clock are shown by the Island Alarm item.
+    // Ringing alarms and finished timers are shown by the Island Alarm item. Samsung shows its own.
     private fun isClockAlertShownByIsland(sbn: StatusBarNotification): Boolean =
-        SamsungClock.isAlert(sbn) && SettingsRepository(applicationContext).isIslandShowAlarmEnabled()
+        !SamsungClock.isPackage(sbn) && ClockAlertRepository.isAlert(sbn) && SettingsRepository(applicationContext).isIslandShowAlarmEnabled()
 
     // Samsung Clock timers can carry a progress bar; keep them in the Timer item rather than also as a live update.
     private fun isSamsungTimerShownByIsland(sbn: StatusBarNotification): Boolean =

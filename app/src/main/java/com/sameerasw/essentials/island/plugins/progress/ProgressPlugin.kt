@@ -65,12 +65,15 @@ import com.sameerasw.essentials.island.model.ExpandedContent
 import com.sameerasw.essentials.island.model.IslandItem
 import com.sameerasw.essentials.island.model.LineContent
 import com.sameerasw.essentials.island.model.IslandPriority
+import com.sameerasw.essentials.island.model.PluginRequest
 import com.sameerasw.essentials.island.plugins.BaseIslandPlugin
 import com.sameerasw.essentials.island.plugins.launchPackage
 import com.sameerasw.essentials.island.plugins.sendPendingIntent
 import com.sameerasw.essentials.island.ui.IslandHaptics
 import com.sameerasw.essentials.island.ui.IslandMotion
 import com.sameerasw.essentials.services.NotificationListener
+import com.sameerasw.essentials.utils.AppUtil
+import com.sameerasw.essentials.utils.notification.LiveUpdateAlerts
 import com.sameerasw.essentials.utils.notification.LiveUpdateDetails
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,6 +99,9 @@ class ProgressPlugin : BaseIslandPlugin() {
     private val icons = HashMap<String, Pair<Bitmap?, ImageBitmap?>>()
     private val order = mutableListOf<String>()
 
+    // How often each app had alerted about its live update when it was last shown for that.
+    private val seenAlerts = HashMap<String, Int>()
+
     private val listener = object : NotificationListener.ProgressNotificationListener {
         override fun onProgressNotificationUpdated(data: ProgressNotificationData?) {}
 
@@ -116,6 +122,7 @@ class ProgressPlugin : BaseIslandPlugin() {
         all = emptyList()
         icons.clear()
         order.clear()
+        seenAlerts.clear()
     }
 
     override fun refresh() {
@@ -142,6 +149,19 @@ class ProgressPlugin : BaseIslandPlugin() {
             if (!same) icons[d.key] = fresh to fresh?.asImageBitmap()
         }
         render()
+        showAlerted()
+    }
+
+    /** Opens one for a moment when its app alerts, such as Transit before your stop. */
+    private fun showAlerted() {
+        seenAlerts.keys.retainAll(all.mapTo(HashSet()) { it.key })
+        val alerted = all.filter { d ->
+            val count = LiveUpdateAlerts.count(d.key)
+            count > (seenAlerts.put(d.key, count) ?: count)
+        }
+        val d = alerted.firstOrNull { it in all.take(settings.getIslandLiveUpdatesCount()) } ?: return
+        if (!settings.isIslandNotifKeepProgressEnabled() || !settings.isIslandLiveUpdatesAlertsEnabled()) return
+        ctx?.request?.invoke(PluginRequest.Peek(itemKey(d), settings.getIslandPeekDurationMs()))
     }
 
     private fun render() {
@@ -254,9 +274,15 @@ class ProgressPlugin : BaseIslandPlugin() {
         iconIsGlyph = d.iconIsGlyph,
         titleIcon = d.titleIcon,
         textBadge = d.textBadge,
+        appIcon = if (d.details != null) appIcon(d.packageName) else null,
+        overline = d.details?.overline,
+        bar = d.details?.bar,
+        footStart = d.details?.start,
+        footEnd = d.details?.end,
         progress = if (d.hasProgress) d.progress / 100f else null,
         indeterminate = d.hasProgress && d.isIndeterminate,
         segments = d.segments,
+        alerts = LiveUpdateAlerts.count(d.key),
         timer = d.timer,
         at = d.whenMillis.takeIf { countdownText(d) != null },
         // A reply needs a text field, which the Mac card doesn't have.
@@ -264,6 +290,12 @@ class ProgressPlugin : BaseIslandPlugin() {
             MacAction(action.title) { NotificationListener.instance?.performNotificationAction(action) }
         },
     )
+
+    private val appIcons = HashMap<String, Bitmap?>()
+
+    private fun appIcon(packageName: String): Bitmap? = appIcons.getOrPut(packageName) {
+        runCatching { AppUtil.drawableToBitmap(context.packageManager.getApplicationIcon(packageName)) }.getOrNull()
+    }
 
     /**
      * The short text shown next to the icon: the app's status chip text, else its running clock, its number

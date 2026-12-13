@@ -3641,6 +3641,8 @@
     <string name="island_notif_keep_progress_title">Keep progress notifications</string>
     <string name="island_live_updates_title">Live updates</string>
     <string name="island_live_updates_count_title">Live updates count</string>
+    <string name="island_live_updates_alerts_title">Show when they alert</string>
+    <string name="island_live_updates_alerts_desc">Open a live update for a moment when its app alerts you, such as before your stop</string>
     <string name="island_mac_navigation">Navigation</string>
     <string name="island_ongoing_apps_title">Other ongoing notifications</string>
     <string name="island_ongoing_apps_desc">Show ongoing notifications from the selected apps as live updates, even when they aren\'t marked as one</string>
@@ -3680,6 +3682,7 @@
     <string name="island_network_connected_to">Connected to</string>
     <string name="island_network_disconnected_from">Disconnected from</string>
     <string name="island_timer_default">Timer</string>
+    <string name="island_alarm_snooze">Snooze</string>
     <string name="island_stopwatch_default">Stopwatch</string>
     <string name="island_recording_default">Recording</string>
     <string name="island_call_incoming">Incoming call</string>
